@@ -201,6 +201,35 @@ describe('Schedule Periods API', () => {
     })
   })
 
+  describe('status casing on reads', () => {
+    // The frontend compares against 'draft' and 'published'. The database enum
+    // is upper case, so both read routes have to translate it.
+    it.skipIf(!isDbAvailable)('returns lower-case status from the list and detail routes', async () => {
+      const calId = await createCalendar(testMinistryId, 0)
+      const draftId = (await createDraftPeriod(calId, 2050, 1)).body.data.id
+      const publishedId = (await createDraftPeriod(calId, 2050, 2)).body.data.id
+      await request(app)
+        .post(`/api/ministry-calendars/${calId}/periods/${publishedId}/publish`)
+        .set('Authorization', `Bearer ${manageToken}`)
+
+      const list = await request(app)
+        .get(`/api/ministry-calendars/${calId}/periods`)
+        .set('Authorization', `Bearer ${viewOnlyToken}`)
+      const statusById = Object.fromEntries(
+        list.body.data.map((p: { id: string; status: string }) => [p.id, p.status]),
+      )
+      expect(statusById).toEqual({ [draftId]: 'draft', [publishedId]: 'published' })
+
+      for (const [id, status] of [[draftId, 'draft'], [publishedId, 'published']]) {
+        const detail = await request(app)
+          .get(`/api/ministry-calendars/${calId}/periods/${id}`)
+          .set('Authorization', `Bearer ${viewOnlyToken}`)
+        expect(detail.status).toBe(200)
+        expect(detail.body.data.status).toBe(status)
+      }
+    })
+  })
+
   // ============================================
   // POST /api/ministry-calendars/:calendarId/periods/:id/publish
   // ============================================

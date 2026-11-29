@@ -7,6 +7,7 @@ import {
   useUpdateRotation,
 } from '@/hooks/useSchedules'
 import { useMembers } from '@/hooks/useMembers'
+import { ScheduleViewButtons } from './ScheduleViewButtons'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -315,6 +316,7 @@ function ScheduleDetailPage() {
                   <TableHead className="text-[var(--st-muted)]">Period</TableHead>
                   <TableHead className="text-[var(--st-muted)]">Status</TableHead>
                   <TableHead className="text-[var(--st-muted)]">Slots</TableHead>
+                  <TableHead className="text-[var(--st-muted)]">Calendar</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -339,6 +341,16 @@ function ScheduleDetailPage() {
                       </TableCell>
                       <TableCell className="text-[var(--st-muted)]">
                         {period.slotCount} slots
+                      </TableCell>
+                      <TableCell>
+                        <ScheduleViewButtons
+                          calendarId={calendarId}
+                          periodId={period.id}
+                          year={period.year}
+                          month={period.month}
+                          isPublished={period.status === 'published'}
+                          shareToken={calendar.shareToken}
+                        />
                       </TableCell>
                     </TableRow>
                   ))}

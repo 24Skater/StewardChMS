@@ -34,18 +34,25 @@ router.get('/:token', apiRateLimiter, async (req: Request, res: Response) => {
       return
     }
 
-    const now = new Date()
-    const future = new Date(now)
-    future.setDate(future.getDate() + 30)
+    // ?month=YYYY-MM shows that whole month; without it, the next 30 days
+    const monthParam = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(req.query.month ?? ''))
+    let range: { gte: Date; lte?: Date; lt?: Date }
+    if (monthParam) {
+      const year = Number(monthParam[1])
+      const month = Number(monthParam[2])
+      range = { gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) }
+    } else {
+      const now = new Date()
+      const future = new Date(now)
+      future.setDate(future.getDate() + 30)
+      range = { gte: now, lte: future }
+    }
 
-    // Find all slots within the next 30 days that belong to a published period of this calendar
+    // Find all slots in the range that belong to a published period of this calendar
     // and have an assignment
     const slots = await prisma.scheduleSlot.findMany({
       where: {
-        slotDate: {
-          gte: now,
-          lte: future,
-        },
+        slotDate: range,
         assignment: {
           isNot: null,
         },

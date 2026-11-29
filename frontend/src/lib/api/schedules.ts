@@ -161,7 +161,7 @@ export interface ConflictInfo {
 export interface PublicSlot {
   slotDate: string
   label: string | null
-  assignedMember: string
+  assignedMember: string | null
 }
 
 export interface PublicSchedule {
@@ -340,10 +340,14 @@ export async function unassignSlot(id: string): Promise<void> {
 // Public kiosk (no auth required)
 // ============================================
 
-export async function fetchPublicSchedule(token: string): Promise<PublicSchedule> {
-  return unwrap(
-    apiRequest<ApiEnvelope<PublicSchedule>>(`/public/schedule/${token}`, { auth: false })
-  )
+export async function fetchPublicSchedule(token: string, month?: string): Promise<PublicSchedule> {
+  // This route is served at /public, not under the /api base that apiRequest adds,
+  // and returns { success, calendarName, data: slots }.
+  const query = month ? `?month=${encodeURIComponent(month)}` : ''
+  const response = await fetch(`/public/schedule/${encodeURIComponent(token)}${query}`)
+  if (!response.ok) throw new Error('Schedule not found')
+  const body: { calendarName: string; data: PublicSlot[] } = await response.json()
+  return { calendarName: body.calendarName, slots: body.data }
 }
 
 export const getPublicSchedule = fetchPublicSchedule

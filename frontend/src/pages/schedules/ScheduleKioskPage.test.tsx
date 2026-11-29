@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import ScheduleKioskPage from './ScheduleKioskPage'
+import { getPublicSchedule } from '@/lib/api/schedules'
 
 vi.mock('@/lib/api/schedules', () => ({
   getPublicSchedule: vi.fn().mockResolvedValue({
@@ -10,9 +11,9 @@ vi.mock('@/lib/api/schedules', () => ({
   }),
 }))
 
-function renderPage() {
+function renderPage(path = '/kiosk/test-token') {
   return render(
-    <MemoryRouter initialEntries={['/kiosk/test-token']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/kiosk/:token" element={<ScheduleKioskPage />} />
       </Routes>
@@ -49,5 +50,25 @@ describe('ScheduleKioskPage theme toggle', () => {
     const btn = screen.getByRole('button', { name: /toggle theme/i })
     fireEvent.click(btn)
     expect(localStorage.getItem('kiosk-theme')).toBe('light')
+  })
+})
+
+describe('ScheduleKioskPage month selection', () => {
+  beforeEach(() => {
+    vi.mocked(getPublicSchedule).mockClear()
+  })
+
+  it('requests and titles the month named in the link', async () => {
+    renderPage('/kiosk/test-token?month=2027-01')
+
+    expect(await screen.findByText('January 2027')).toBeInTheDocument()
+    expect(getPublicSchedule).toHaveBeenCalledWith('test-token', '2027-01')
+  })
+
+  it('asks for the upcoming schedule when the link names no month', async () => {
+    renderPage()
+
+    await screen.findByText('Sunday Team')
+    expect(getPublicSchedule).toHaveBeenCalledWith('test-token', undefined)
   })
 })

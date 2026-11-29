@@ -64,6 +64,7 @@ import ScheduleFormPage from './pages/schedules/ScheduleFormPage'
 import ScheduleDetailPage from './pages/schedules/ScheduleDetailPage'
 import SchedulePeriodPage from './pages/schedules/SchedulePeriodPage'
 import ScheduleKioskPage from './pages/schedules/ScheduleKioskPage'
+import SchedulePreviewPage from './pages/schedules/SchedulePreviewPage'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { AppLayout } from './components/layout/AppLayout'
 import { DemoBanner } from './components/layout/DemoBanner'
@@ -89,6 +90,12 @@ function App() {
       <Route path="/give" element={<GivingPortalPage />} />
       <Route path="/kiosk/:token" element={<ScheduleKioskPage />} />
       <Route path="/give/thank-you" element={<ThankYouPage />} />
+
+      {/* Private calendar preview: signed in, but full screen without the app layout */}
+      <Route
+        path="/schedules/:id/periods/:periodId/preview"
+        element={<ProtectedRoute requiredPermission="schedules.view"><SchedulePreviewPage /></ProtectedRoute>}
+      />
 
       {/* Protected Routes with App Layout */}
       <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>

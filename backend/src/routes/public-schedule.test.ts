@@ -291,6 +291,49 @@ describe('Public Schedule API', () => {
       }
     })
 
+    // `pastDate` is in a published period, so naming its month is the way to see it
+    const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+
+    it.skipIf(!isDbAvailable)('?month returns that whole published month, including past dates', async () => {
+      const res = await request(app).get(`/public/schedule/${shareToken}?month=${monthOf(pastDate)}`)
+
+      expect(res.status).toBe(200)
+      expect(res.body.data.map((s: { label: string }) => s.label)).toEqual(['Past Service'])
+      expect(res.body.data[0].assignedMember).toBe('John S.')
+    })
+
+    it.skipIf(!isDbAvailable)('?month never exposes a draft month', async () => {
+      const periodRes = await request(app)
+        .post(`/api/ministry-calendars/${testCalendarId}/periods`)
+        .set('Authorization', `Bearer ${manageToken}`)
+        .send({ year: 2060, month: 3 })
+      const slotRes = await request(app)
+        .post('/api/schedule-slots')
+        .set('Authorization', `Bearer ${manageToken}`)
+        .send({ periodId: periodRes.body.data.id, slotDate: '2060-03-07T12:00:00.000Z', label: 'Draft Service' })
+      const assignRes = await request(app)
+        .post(`/api/schedule-slots/${slotRes.body.data.id}/assign`)
+        .set('Authorization', `Bearer ${manageToken}`)
+        .send({ memberId: testMemberId })
+      // Guard against passing only because the fixture failed to build
+      expect(assignRes.status).toBe(201)
+
+      const res = await request(app).get(`/public/schedule/${shareToken}?month=2060-03`)
+
+      expect(res.status).toBe(200)
+      expect(res.body.data).toEqual([])
+    })
+
+    it.skipIf(!isDbAvailable)('ignores a malformed ?month and falls back to the next 30 days', async () => {
+      const fallback = await request(app).get(`/public/schedule/${shareToken}`)
+
+      for (const bad of ['2027-13', 'march', '2027-1', '']) {
+        const res = await request(app).get(`/public/schedule/${shareToken}?month=${bad}`)
+        expect(res.status).toBe(200)
+        expect(res.body.data).toEqual(fallback.body.data)
+      }
+    })
+
     it.skipIf(!isDbAvailable)('does not require any authentication header', async () => {
       // Request with no Authorization header should still succeed
       const res = await request(app)

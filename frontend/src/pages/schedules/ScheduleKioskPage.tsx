@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { Sun, Moon } from 'lucide-react'
 import { getPublicSchedule, PublicSchedule, PublicSlot } from '@/lib/api/schedules'
 import { useKioskTheme } from '@/hooks/useKioskTheme'
@@ -16,9 +16,11 @@ interface MonthData {
   slotsByDay: Record<number, PublicSlot[]>
 }
 
-function buildMonth(slots: PublicSlot[]): MonthData {
+// `monthKey` (YYYY-MM) picks the month to show; otherwise it follows the first slot
+function buildMonth(slots: PublicSlot[], monthKey?: string): MonthData {
   const today = new Date()
-  const first = slots.length > 0 ? new Date(slots[0].slotDate + 'T00:00:00') : today
+  const anchor = monthKey && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) ? `${monthKey}-01` : slots[0]?.slotDate
+  const first = anchor ? new Date(anchor + 'T00:00:00') : today
   const year = first.getFullYear()
   const month = first.getMonth() + 1
 
@@ -68,6 +70,7 @@ function ThemeToggle({ isDark, toggle }: { isDark: boolean; toggle: () => void }
 
 function ScheduleKioskPage() {
   const { token } = useParams<{ token: string }>()
+  const monthKey = useSearchParams()[0].get('month') ?? undefined
   const { isDark, toggle } = useKioskTheme()
   const [schedule, setSchedule] = useState<PublicSchedule | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -77,7 +80,7 @@ function ScheduleKioskPage() {
     if (!token) return
     const doLoad = async () => {
       try {
-        const data = await getPublicSchedule(token)
+        const data = await getPublicSchedule(token, monthKey)
         setSchedule(data)
         setLastRefreshed(new Date())
         setError(null)
@@ -88,7 +91,7 @@ function ScheduleKioskPage() {
     doLoad()
     const interval = setInterval(doLoad, REFRESH_INTERVAL_MS)
     return () => clearInterval(interval)
-  }, [token])
+  }, [token, monthKey])
 
   if (error) {
     return (
@@ -115,9 +118,30 @@ function ScheduleKioskPage() {
     )
   }
 
+  return (
+    <ScheduleCalendar
+      schedule={schedule}
+      monthKey={monthKey}
+      lastRefreshed={lastRefreshed}
+      isDark={isDark}
+      toggle={toggle}
+    />
+  )
+}
+
+interface ScheduleCalendarProps {
+  schedule: PublicSchedule
+  monthKey?: string
+  /** Set only by the auto-refreshing public display */
+  lastRefreshed?: Date
+  isDark: boolean
+  toggle: () => void
+}
+
+export function ScheduleCalendar({ schedule, monthKey, lastRefreshed, isDark, toggle }: ScheduleCalendarProps) {
   const today = new Date()
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  const { year, month, grid, slotsByDay } = buildMonth(schedule.slots)
+  const { year, month, grid, slotsByDay } = buildMonth(schedule.slots, monthKey)
 
   if (schedule.slots.length === 0) {
     return (
@@ -161,7 +185,7 @@ function ScheduleKioskPage() {
           </p>
         </div>
         <p style={{ fontSize: vw(0.8) }} className="dark:text-gray-700 text-gray-400 text-right">
-          Updated {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {lastRefreshed && `Updated ${lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
         </p>
       </header>
 
@@ -265,7 +289,7 @@ function ScheduleKioskPage() {
         style={{ height: '4vh' }}
       >
         <p style={{ fontSize: vw(0.65) }} className="dark:text-gray-700 text-gray-400">
-          Auto-refreshes every 5 minutes
+          {lastRefreshed && 'Auto-refreshes every 5 minutes'}
         </p>
       </footer>
 
