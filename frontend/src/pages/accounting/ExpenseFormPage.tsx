@@ -25,7 +25,7 @@ import {
 const expenseSchema = z.object({
   vendorId: z.string().optional(),
   fundId: z.string().optional(),
-  amount: z.number().positive('Amount must be positive'),
+  amount: z.number({ error: 'Enter an amount' }).positive('Amount must be positive'),
   expenseDate: z.string().min(1, 'Date is required'),
   category: z.string().optional(),
   note: z.string().optional(),

@@ -61,7 +61,7 @@ interface UpdateGroupPayload {
   meetingDay?: string
   meetingTime?: string
   location?: string
-  capacity?: number
+  capacity?: number | null
   isActive?: boolean
 }
 

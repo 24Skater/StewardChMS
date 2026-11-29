@@ -119,6 +119,21 @@ describeWithDb('partial updates keep the fields they do not mention', () => {
     })
   })
 
+  // Leaving a field out keeps it; sending null is how a limit is removed
+  it('group: capacity is removed by null and by nothing else', async () => {
+    const id = await create(
+      '/api/groups',
+      { name: `${TAG}-capacity`, ministryId, capacity: 25 },
+      (id) => db.group.delete({ where: { id } })
+    )
+
+    await send('put', `/api/groups/${id}`, { location: 'Room 3' })
+    expect(await db.group.findUnique({ where: { id } })).toMatchObject({ capacity: 25 })
+
+    await send('put', `/api/groups/${id}`, { capacity: null })
+    expect(await db.group.findUnique({ where: { id } })).toMatchObject({ capacity: null })
+  })
+
   it('event: isRecurring', async () => {
     const id = await create(
       '/api/events',

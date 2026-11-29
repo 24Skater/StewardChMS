@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { numberField, optionalPositiveInteger } from '../../lib/form-numbers'
 import {
   useOccurrence,
   useUpdateOccurrence,
@@ -48,7 +49,13 @@ const registrationSchema = z.object({
   guestName: z.string().optional(),
   guestEmail: z.string().email().optional().or(z.literal('')),
   guestPhone: z.string().optional(),
-  partySize: z.coerce.number().int().positive().default(1),
+  partySize: numberField(
+    z.coerce
+      .number({ error: 'Enter a whole number above 0' })
+      .int('Enter a whole number above 0')
+      .positive('Enter a whole number above 0')
+      .default(1)
+  ),
 })
 
 type RegistrationFormData = z.infer<typeof registrationSchema>
@@ -67,7 +74,7 @@ const worshipItemSchema = z.object({
   itemType: z.enum(['song', 'scripture', 'announcement', 'sermon', 'prayer', 'other']),
   title: z.string().min(1, 'Title is required'),
   songId: z.string().optional(),
-  durationMinutes: z.coerce.number().int().positive().optional(),
+  durationMinutes: optionalPositiveInteger(),
 })
 
 type WorshipItemFormData = z.infer<typeof worshipItemSchema>
@@ -405,6 +412,9 @@ export default function OccurrenceDetailPage() {
                   <div className="space-y-2">
                     <Label className="text-[var(--st-fg)]">Party Size</Label>
                     <Input type="number" min={1} {...registrationForm.register('partySize')} className="bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]" />
+                    {registrationForm.formState.errors.partySize && (
+                      <p className="mt-1 text-sm text-[var(--st-danger)]">{registrationForm.formState.errors.partySize?.message}</p>
+                    )}
                   </div>
 
                   <div className="flex gap-2">
@@ -645,6 +655,9 @@ export default function OccurrenceDetailPage() {
                     <div className="space-y-2">
                       <Label className="text-[var(--st-fg)]">Duration (minutes)</Label>
                       <Input type="number" min={1} {...worshipItemForm.register('durationMinutes')} className="bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]" />
+                      {worshipItemForm.formState.errors.durationMinutes && (
+                        <p className="mt-1 text-sm text-[var(--st-danger)]">{worshipItemForm.formState.errors.durationMinutes?.message}</p>
+                      )}
                     </div>
 
                     <div className="flex gap-2">

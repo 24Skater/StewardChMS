@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { optionalPositiveInteger } from '@/lib/form-numbers'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -38,7 +39,7 @@ const groupSchema = z.object({
   meetingDay: z.string().optional(),
   meetingTime: z.string().optional(),
   location: z.string().optional(),
-  capacity: z.coerce.number().int().positive().optional(),
+  capacity: optionalPositiveInteger(),
   isActive: z.boolean().default(true),
 })
 
@@ -136,7 +137,12 @@ function GroupsPage() {
   const handleGroupSubmit = async (data: GroupFormData) => {
     try {
       if (editingGroup) {
-        await updateGroupMutation.mutateAsync({ id: editingGroup, ...data })
+        await updateGroupMutation.mutateAsync({
+          id: editingGroup,
+          ...data,
+          // null removes the limit; leaving the field out would keep the old one
+          capacity: data.capacity ?? null,
+        })
       } else {
         await createGroupMutation.mutateAsync(data)
       }
@@ -469,6 +475,9 @@ function GroupsPage() {
                           type="number"
                           className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
                         />
+                        {groupForm.formState.errors.capacity && (
+                          <p className="mt-1 text-sm text-[var(--st-danger)]">{groupForm.formState.errors.capacity?.message}</p>
+                        )}
                       </div>
                     </div>
                     <div className="flex justify-end gap-2">
