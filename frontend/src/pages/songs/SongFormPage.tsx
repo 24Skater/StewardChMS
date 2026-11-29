@@ -39,7 +39,7 @@ export default function SongFormPage() {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<SongFormData>({
+  } = useForm<z.input<typeof songFormSchema>, unknown, SongFormData>({
     resolver: zodResolver(songFormSchema),
     defaultValues: {
       title: '',

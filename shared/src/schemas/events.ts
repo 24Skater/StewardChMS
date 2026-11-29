@@ -16,21 +16,27 @@ export type RecurrenceRule = z.infer<typeof recurrenceRuleSchema>
 // Event Schemas
 // ============================================
 
-export const createEventSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const eventFieldsSchema = z.object({
   title: z.string().min(1, 'Title is required').max(200),
   description: z.string().nullable().optional(),
   location: z.string().nullable().optional(),
   category: z.string().nullable().optional(),
   ministryId: z.string().nullable().optional(),
-  isRecurring: z.boolean().default(false),
+  isRecurring: z.boolean(),
   recurrenceRule: z.string().nullable().optional(), // JSON string of RecurrenceRule
   startDatetime: z.string().datetime().nullable().optional(),
   endDatetime: z.string().datetime().nullable().optional(),
 })
+export const createEventSchema = eventFieldsSchema.extend({
+  isRecurring: z.boolean().default(false),
+})
 
 export type CreateEventRequest = z.infer<typeof createEventSchema>
 
-export const updateEventSchema = createEventSchema.partial()
+export const updateEventSchema = eventFieldsSchema.partial()
 
 export type UpdateEventRequest = z.infer<typeof updateEventSchema>
 

@@ -23,7 +23,8 @@ const updateMultipleSettingsSchema = z.object({
   settings: z.array(z.object({
     category: z.string(),
     key: z.string(),
-    value: z.unknown(),
+    // Optional here only: a form field left undefined arrives with no value
+    value: z.unknown().optional(),
   })),
 })
 
@@ -156,7 +157,9 @@ router.put('/', async (req: Request, res: Response) => {
       return
     }
 
-    const { settings } = parseResult.data
+    // There is nothing to save for an entry with no value, and the column
+    // is required, so one of them would otherwise fail the whole request
+    const settings = parseResult.data.settings.filter((s) => s.value !== undefined)
 
     const results = await Promise.all(
       settings.map((s) =>

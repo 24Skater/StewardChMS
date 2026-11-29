@@ -29,7 +29,8 @@ import { isPlatformRequest } from '../lib/service-token.js'
 const router = Router()
 
 const provisionSchema = z.object({
-  orgId: z.string().uuid(),
+  // guid(), not uuid(): Zod 4 uuid() also enforces the RFC version bits
+  orgId: z.guid(),
   slug: z
     .string()
     .min(2)

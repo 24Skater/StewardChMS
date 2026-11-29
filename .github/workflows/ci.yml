@@ -85,9 +85,11 @@ jobs:
           node-version: '20'
           cache: 'npm'
       - run: npm ci
+      # Blocks the merge on a finding of any severity. An advisory can be
+      # published against an unchanged lockfile, so this can fail on a pull
+      # request that touched no dependencies.
       - name: Run npm audit
-        run: npm audit --audit-level=high
-        continue-on-error: true
+        run: npm audit
       - name: Check for secrets in code
         run: |
           # Check for hardcoded default credentials

@@ -19,18 +19,25 @@ const invoiceItemInputSchema = z.object({
   unitPriceCents: z.number().int().min(0, 'Unit price cannot be negative'),
 })
 
-const createInvoiceSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const invoiceFieldsSchema = z.object({
   vendorId: z.string().nullable().optional(),
   billToName: z.string().max(200).nullable().optional(),
   issueDate: z.string(),
   dueDate: z.string().nullable().optional(),
-  status: invoiceStatusSchema.optional().default('draft'),
-  taxCents: z.number().int().min(0).optional().default(0),
+  status: invoiceStatusSchema.optional(),
+  taxCents: z.number().int().min(0).optional(),
   note: z.string().max(1000).nullable().optional(),
   items: z.array(invoiceItemInputSchema).optional(),
 })
+const createInvoiceSchema = invoiceFieldsSchema.extend({
+  status: invoiceStatusSchema.optional().default('draft'),
+  taxCents: z.number().int().min(0).optional().default(0),
+})
 
-const updateInvoiceSchema = createInvoiceSchema.partial()
+const updateInvoiceSchema = invoiceFieldsSchema.partial()
 
 const createInvoiceItemSchema = invoiceItemInputSchema.extend({
   sortOrder: z.number().int().optional(),

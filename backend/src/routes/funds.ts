@@ -11,13 +11,19 @@ const router = Router()
 // Zod Schemas
 // ============================================
 
-const createFundSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const fundFieldsSchema = z.object({
   name: z.string().min(1, 'Fund name is required').max(100),
   description: z.string().max(500).nullable().optional(),
+  isRestricted: z.boolean().optional(),
+})
+const createFundSchema = fundFieldsSchema.extend({
   isRestricted: z.boolean().optional().default(false),
 })
 
-const updateFundSchema = createFundSchema.partial()
+const updateFundSchema = fundFieldsSchema.partial()
 
 // ============================================
 // Routes

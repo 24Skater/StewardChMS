@@ -11,7 +11,10 @@ export type MemberStatus = z.infer<typeof memberStatusSchema>
 // Member Schemas
 // ============================================
 
-export const createMemberSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const memberFieldsSchema = z.object({
   firstName: z.string().min(1, 'First name is required').max(100),
   lastName: z.string().min(1, 'Last name is required').max(100),
   email: z.string().email('Invalid email').nullable().optional(),
@@ -21,14 +24,17 @@ export const createMemberSchema = z.object({
   state: z.string().max(50).nullable().optional(),
   zip: z.string().max(20).nullable().optional(),
   dateOfBirth: z.string().datetime().nullable().optional(),
-  status: memberStatusSchema.optional().default('active'),
+  status: memberStatusSchema.optional(),
   notes: z.string().nullable().optional(),
   profilePhotoUrl: z.string().url().nullable().optional(),
+})
+export const createMemberSchema = memberFieldsSchema.extend({
+  status: memberStatusSchema.optional().default('active'),
 })
 
 export type CreateMemberRequest = z.infer<typeof createMemberSchema>
 
-export const updateMemberSchema = createMemberSchema.partial()
+export const updateMemberSchema = memberFieldsSchema.partial()
 
 export type UpdateMemberRequest = z.infer<typeof updateMemberSchema>
 

@@ -54,7 +54,7 @@ import { Icon } from '@/lib/icons'
 
 ## 2. Application Structure and Routing
 
-frontend/src/App.tsx contains the complete route tree using React Router v6.
+frontend/src/App.tsx contains the complete route tree using React Router v7.
 
 ### Public Routes
 
@@ -465,6 +465,10 @@ type MemberFormData = z.infer<typeof memberSchema>
 ```
 
 ### Step 2 — Wire useForm
+
+If a schema uses `.default()` or `z.coerce`, what goes into it differs from what
+comes out, and `useForm` needs both types:
+`useForm<z.input<typeof schema>, unknown, MemberFormData>`.
 
 ```typescript
 const { register, handleSubmit, setValue, watch, reset,

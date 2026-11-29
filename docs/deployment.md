@@ -679,7 +679,7 @@ The workflow at `.github/workflows/ci.yml` runs on every push and pull request t
 | `lint` | Runs `npm run lint` across all workspaces using ESLint | None |
 | `typecheck` | Generates Prisma client, then runs `npm run typecheck` | None |
 | `test` | Generates Prisma client, deploys migrations, runs `npm test` against a real PostgreSQL 16 service | None |
-| `security` | Runs `npm audit --audit-level=high` and greps source for `admin123` | None |
+| `security` | Runs `npm audit` (fails on any finding) and greps source for `admin123` | None |
 | `build` | Builds the `shared` package then the `frontend` | lint, typecheck |
 
 The `test` job provisions PostgreSQL 16 as a GitHub Actions service container:
@@ -703,7 +703,7 @@ env:
   NODE_ENV: test
 ```
 
-The `security` job runs `npm audit` with `continue-on-error: true` (reports but does not block on advisories). It also greps for `admin123` in TypeScript source files and emits a warning if found.
+The `security` job runs `npm audit` and fails on a finding of any severity. A newly published advisory can therefore fail a pull request that changed no dependencies; update the affected package to clear it. The job also greps for `admin123` in TypeScript source files and emits a warning if found.
 
 ### Adding a Deploy Step
 

@@ -55,7 +55,7 @@ function ScheduleFormPage() {
     watch,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<CalendarFormData>({
+  } = useForm<z.input<typeof calendarSchema>, unknown, CalendarFormData>({
     resolver: zodResolver(calendarSchema),
     defaultValues: {
       name: '',

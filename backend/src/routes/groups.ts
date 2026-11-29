@@ -14,7 +14,10 @@ router.use(requireAuth)
 // Schemas
 // ============================================
 
-const createGroupSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const groupFieldsSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   ministryId: z.string().min(1, 'Ministry is required'),
   description: z.string().optional(),
@@ -22,10 +25,13 @@ const createGroupSchema = z.object({
   meetingTime: z.string().optional(),
   location: z.string().optional(),
   capacity: z.number().int().positive().optional(),
+  isActive: z.boolean(),
+})
+const createGroupSchema = groupFieldsSchema.extend({
   isActive: z.boolean().default(true),
 })
 
-const updateGroupSchema = createGroupSchema.partial().omit({ ministryId: true })
+const updateGroupSchema = groupFieldsSchema.partial().omit({ ministryId: true })
 
 const addMemberSchema = z.object({
   memberId: z.string().min(1, 'Member ID is required'),

@@ -70,7 +70,7 @@ function GroupsPage() {
   const deleteGroupMutation = useDeleteGroup()
 
   // Ministry form
-  const ministryForm = useForm<MinistryFormData>({
+  const ministryForm = useForm<z.input<typeof ministrySchema>, unknown, MinistryFormData>({
     resolver: zodResolver(ministrySchema),
     defaultValues: {
       name: '',
@@ -81,7 +81,7 @@ function GroupsPage() {
   })
 
   // Group form
-  const groupForm = useForm<GroupFormData>({
+  const groupForm = useForm<z.input<typeof groupSchema>, unknown, GroupFormData>({
     resolver: zodResolver(groupSchema),
     defaultValues: {
       name: '',
