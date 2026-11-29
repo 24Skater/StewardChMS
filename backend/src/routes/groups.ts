@@ -24,7 +24,7 @@ const groupFieldsSchema = z.object({
   meetingDay: z.string().optional(),
   meetingTime: z.string().optional(),
   location: z.string().optional(),
-  capacity: z.number().int().positive().optional(),
+  capacity: z.number().int().positive().nullable().optional(),
   isActive: z.boolean(),
 })
 const createGroupSchema = groupFieldsSchema.extend({

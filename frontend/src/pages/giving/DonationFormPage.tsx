@@ -25,7 +25,7 @@ import {
 const donationSchema = z.object({
   memberId: z.string().optional(),
   guestName: z.string().optional(),
-  amount: z.number().positive('Amount must be positive'),
+  amount: z.number({ error: 'Enter an amount' }).positive('Amount must be positive'),
   method: z.enum(['cash', 'check', 'card', 'online', 'other']),
   fundId: z.string().optional(),
   receivedAt: z.string().min(1, 'Date is required'),

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { numberField } from '@/lib/form-numbers'
 import { useMinistryCalendar, useCreateCalendar, useUpdateCalendar } from '@/hooks/useSchedules'
 import { useMinistries } from '@/hooks/useMinistries'
 import { Button } from '@/components/ui/button'
@@ -22,7 +23,13 @@ const calendarSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   description: z.string().optional(),
   ministryId: z.string().min(1, 'Ministry is required'),
-  reminderDaysBeforeSlot: z.coerce.number().int().min(0).max(30).default(3),
+  reminderDaysBeforeSlot: numberField(
+    z.coerce
+      .number({ error: 'Enter a number of days (0 to 30)' })
+      .int('Enter a number of days (0 to 30)')
+      .min(0, 'Enter a number of days (0 to 30)')
+      .max(30, 'Enter a number of days (0 to 30)')
+  ),
   serviceDayOfWeek: z.coerce.number().int().min(0).max(6).default(0),
 })
 

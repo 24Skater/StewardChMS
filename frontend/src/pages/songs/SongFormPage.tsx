@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { optionalPositiveInteger } from '../../lib/form-numbers'
 import { useSong, useCreateSong, useUpdateSong } from '../../hooks/useSongs'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -14,7 +15,7 @@ const songFormSchema = z.object({
   title: z.string().min(1, 'Title is required').max(200),
   artist: z.string().optional().nullable(),
   defaultKey: z.string().optional().nullable(),
-  bpm: z.coerce.number().int().positive().optional().nullable(),
+  bpm: optionalPositiveInteger(),
   lyrics: z.string().optional().nullable(),
 })
 
@@ -153,6 +154,9 @@ export default function SongFormPage() {
                   placeholder="Beats per minute"
                   className="border-[var(--st-border)] bg-[var(--st-surface)] text-[var(--st-fg)]"
                 />
+                {errors.bpm && (
+                  <p className="text-sm text-red-500">{errors.bpm?.message}</p>
+                )}
               </div>
             </div>
 

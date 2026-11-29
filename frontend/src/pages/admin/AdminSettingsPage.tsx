@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { numberField } from '@/lib/form-numbers'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -33,7 +34,7 @@ const brandingSettingsSchema = z.object({
 const emailSettingsSchema = z.object({
   provider: z.enum(['none', 'smtp', 'sendgrid']).default('none'),
   smtp_host: z.string().optional(),
-  smtp_port: z.coerce.number().optional(),
+  smtp_port: numberField(z.coerce.number().default(587)),
   smtp_user: z.string().optional(),
   smtp_password: z.string().optional(),
   sendgrid_api_key: z.string().optional(),
@@ -42,9 +43,9 @@ const emailSettingsSchema = z.object({
 })
 
 const securitySettingsSchema = z.object({
-  session_timeout: z.coerce.number().default(7),
-  password_min_length: z.coerce.number().default(12),
-  max_login_attempts: z.coerce.number().default(5),
+  session_timeout: numberField(z.coerce.number({ error: 'Enter a number' })),
+  password_min_length: numberField(z.coerce.number({ error: 'Enter a number' })),
+  max_login_attempts: numberField(z.coerce.number({ error: 'Enter a number' })),
 })
 
 type ChurchSettings = z.infer<typeof churchSettingsSchema>
@@ -624,6 +625,9 @@ function AdminSettingsPage() {
                     max={30}
                     className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
                   />
+                  {securityForm.formState.errors.session_timeout && (
+                    <p className="mt-1 text-sm text-[var(--st-danger)]">{securityForm.formState.errors.session_timeout?.message}</p>
+                  )}
                   <p className="mt-1 text-xs text-[var(--st-muted)]">
                     How long before users need to log in again
                   </p>
@@ -639,6 +643,9 @@ function AdminSettingsPage() {
                     max={32}
                     className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
                   />
+                  {securityForm.formState.errors.password_min_length && (
+                    <p className="mt-1 text-sm text-[var(--st-danger)]">{securityForm.formState.errors.password_min_length?.message}</p>
+                  )}
                   <p className="mt-1 text-xs text-[var(--st-muted)]">
                     Minimum characters required for passwords (recommended: 12)
                   </p>
@@ -654,6 +661,9 @@ function AdminSettingsPage() {
                     max={10}
                     className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
                   />
+                  {securityForm.formState.errors.max_login_attempts && (
+                    <p className="mt-1 text-sm text-[var(--st-danger)]">{securityForm.formState.errors.max_login_attempts?.message}</p>
+                  )}
                   <p className="mt-1 text-xs text-[var(--st-muted)]">
                     Number of failed attempts before rate limiting
                   </p>

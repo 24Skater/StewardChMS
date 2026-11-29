@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { numberField } from '@/lib/form-numbers'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -51,7 +52,7 @@ const step3Schema = z.object({
 const step4Schema = z.object({
   emailProvider: z.enum(['none', 'smtp', 'sendgrid']).default('none'),
   smtpHost: z.string().optional(),
-  smtpPort: z.coerce.number().optional(),
+  smtpPort: numberField(z.coerce.number().optional()),
   smtpUser: z.string().optional(),
   smtpPassword: z.string().optional(),
   sendgridApiKey: z.string().optional(),

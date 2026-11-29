@@ -23,7 +23,7 @@ import {
 
 const pledgeSchema = z.object({
   memberId: z.string().min(1, 'Member is required'),
-  amount: z.number().positive('Amount must be positive'),
+  amount: z.number({ error: 'Enter an amount' }).positive('Amount must be positive'),
   fundId: z.string().optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
