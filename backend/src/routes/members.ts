@@ -34,7 +34,8 @@ const memberSearchParamsSchema = z.object({
   search: z.string().optional(),
   status: memberStatusSchema.optional(),
   page: z.coerce.number().int().positive().optional().default(1),
-  limit: z.coerce.number().int().positive().max(100).optional().default(20),
+  // The schedule pages load up to 500 members to fill their pickers
+  limit: z.coerce.number().int().positive().max(500).optional().default(20),
 })
 
 // ============================================

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ScheduleViewButtons } from './ScheduleViewButtons'
 import {
+  useMinistryCalendar,
   usePeriod,
   useAssignSlot,
   useUnassignSlot,
@@ -43,7 +45,8 @@ const MONTH_NAMES = [
 ]
 
 function formatSlotDate(dateStr: string): string {
-  const d = new Date(dateStr + 'T00:00:00')
+  // The API sends a full ISO timestamp; keep the calendar date only
+  const d = new Date(dateStr.slice(0, 10) + 'T00:00:00')
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
@@ -136,6 +139,7 @@ function SchedulePeriodPage() {
   } = usePeriod(calendarId || '', periodId || '')
 
   const { data: membersData } = useMembers({ limit: 500 })
+  const { data: calendar } = useMinistryCalendar(calendarId || '')
   const assignMutation = useAssignSlot()
   const unassignMutation = useUnassignSlot()
   const publishMutation = usePublishPeriod()
@@ -238,18 +242,30 @@ function SchedulePeriodPage() {
             ) : (
               <Badge variant="warning">Draft</Badge>
             )}
-            <span className="text-[var(--st-muted)] text-sm">{period.slotCount} slots</span>
+            <span className="text-[var(--st-muted)] text-sm">{period.slots.length} slots</span>
           </div>
         </div>
-        {!isPublished && (
-          <Button
-            onClick={handlePublish}
-            disabled={isPending}
-            className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
-          >
-            {publishMutation.isPending ? 'Publishing...' : 'Publish Period'}
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {calendar && (
+            <ScheduleViewButtons
+              calendarId={calendar.id}
+              periodId={period.id}
+              year={period.year}
+              month={period.month}
+              isPublished={isPublished}
+              shareToken={calendar.shareToken}
+            />
+          )}
+          {!isPublished && (
+            <Button
+              onClick={handlePublish}
+              disabled={isPending}
+              className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+            >
+              {publishMutation.isPending ? 'Publishing...' : 'Publish Period'}
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Slots table */}

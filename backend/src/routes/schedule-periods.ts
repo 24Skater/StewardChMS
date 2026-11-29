@@ -69,7 +69,7 @@ router.get(
           calendarId: p.calendarId,
           year: p.year,
           month: p.month,
-          status: p.status,
+          status: p.status.toLowerCase(),
           slotCount: p._count.slots,
           createdAt: p.createdAt.toISOString(),
           updatedAt: p.updatedAt.toISOString(),
@@ -270,7 +270,7 @@ router.get(
           calendarId: period.calendarId,
           year: period.year,
           month: period.month,
-          status: period.status,
+          status: period.status.toLowerCase(),
           slots: period.slots.map(slot => ({
             id: slot.id,
             periodId: slot.periodId,

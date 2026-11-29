@@ -182,6 +182,19 @@ describeWithDb('Members API', () => {
       expect(response.body.page).toBe(1)
       expect(response.body.limit).toBe(2)
     })
+
+    it('accepts the 500 the schedule pickers ask for, and no more', async () => {
+      const allowed = await request(app)
+        .get('/api/members?limit=500')
+        .set('Authorization', `Bearer ${testToken}`)
+      expect(allowed.status).toBe(200)
+      expect(allowed.body.limit).toBe(500)
+
+      const tooMany = await request(app)
+        .get('/api/members?limit=501')
+        .set('Authorization', `Bearer ${testToken}`)
+      expect(tooMany.status).toBe(400)
+    })
   })
 
   describe('PUT /api/members/:id', () => {
