@@ -11,17 +11,23 @@ const router = Router()
 // Zod Schemas
 // ============================================
 
-const createExpenseSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const expenseFieldsSchema = z.object({
   vendorId: z.string().nullable().optional(),
   fundId: z.string().nullable().optional(),
   amountCents: z.number().int().positive('Amount must be positive'),
-  currency: z.string().default('USD'),
+  currency: z.string(),
   expenseDate: z.string(),
   category: z.string().max(100).nullable().optional(),
   note: z.string().max(500).nullable().optional(),
 })
+const createExpenseSchema = expenseFieldsSchema.extend({
+  currency: z.string().default('USD'),
+})
 
-const updateExpenseSchema = createExpenseSchema.partial()
+const updateExpenseSchema = expenseFieldsSchema.partial()
 
 // ============================================
 // Routes

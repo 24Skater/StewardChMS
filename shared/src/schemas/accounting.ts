@@ -20,13 +20,19 @@ export type PurchaseOrderStatus = z.infer<typeof PurchaseOrderStatusSchema>
 // Fund Schemas
 // ============================================
 
-export const CreateFundSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const FundFieldsSchema = z.object({
   name: z.string().min(1, 'Fund name is required').max(100),
   description: z.string().max(500).nullable().optional(),
+  isRestricted: z.boolean().optional(),
+})
+export const CreateFundSchema = FundFieldsSchema.extend({
   isRestricted: z.boolean().optional().default(false),
 })
 
-export const UpdateFundSchema = CreateFundSchema.partial()
+export const UpdateFundSchema = FundFieldsSchema.partial()
 
 export const FundResponseSchema = z.object({
   id: z.string(),
@@ -51,18 +57,21 @@ export type FundListResponse = z.infer<typeof FundListResponseSchema>
 // Donation Schemas
 // ============================================
 
-export const CreateDonationSchema = z.object({
+const DonationFieldsSchema = z.object({
   memberId: z.string().nullable().optional(),
   guestName: z.string().max(100).nullable().optional(),
   amountCents: z.number().int().positive('Amount must be positive'),
-  currency: z.string().default('USD'),
+  currency: z.string(),
   fundId: z.string().nullable().optional(),
   method: PaymentMethodSchema,
   receivedAt: z.string().datetime(),
   note: z.string().max(500).nullable().optional(),
 })
+export const CreateDonationSchema = DonationFieldsSchema.extend({
+  currency: z.string().default('USD'),
+})
 
-export const UpdateDonationSchema = CreateDonationSchema.partial()
+export const UpdateDonationSchema = DonationFieldsSchema.partial()
 
 export const DonationResponseSchema = z.object({
   id: z.string(),
@@ -103,16 +112,19 @@ export type DonationListResponse = z.infer<typeof DonationListResponseSchema>
 // Pledge Schemas
 // ============================================
 
-export const CreatePledgeSchema = z.object({
+const PledgeFieldsSchema = z.object({
   memberId: z.string().min(1, 'Member is required'),
   fundId: z.string().nullable().optional(),
   amountCents: z.number().int().positive('Amount must be positive'),
   startDate: z.string().datetime().nullable().optional(),
   endDate: z.string().datetime().nullable().optional(),
+  status: PledgeStatusSchema.optional(),
+})
+export const CreatePledgeSchema = PledgeFieldsSchema.extend({
   status: PledgeStatusSchema.optional().default('active'),
 })
 
-export const UpdatePledgeSchema = CreatePledgeSchema.partial()
+export const UpdatePledgeSchema = PledgeFieldsSchema.partial()
 
 export const PledgeResponseSchema = z.object({
   id: z.string(),
@@ -191,17 +203,20 @@ export type VendorListResponse = z.infer<typeof VendorListResponseSchema>
 // Expense Schemas
 // ============================================
 
-export const CreateExpenseSchema = z.object({
+const ExpenseFieldsSchema = z.object({
   vendorId: z.string().nullable().optional(),
   fundId: z.string().nullable().optional(),
   amountCents: z.number().int().positive('Amount must be positive'),
-  currency: z.string().default('USD'),
+  currency: z.string(),
   expenseDate: z.string().datetime(),
   category: z.string().max(100).nullable().optional(),
   note: z.string().max(500).nullable().optional(),
 })
+export const CreateExpenseSchema = ExpenseFieldsSchema.extend({
+  currency: z.string().default('USD'),
+})
 
-export const UpdateExpenseSchema = CreateExpenseSchema.partial()
+export const UpdateExpenseSchema = ExpenseFieldsSchema.partial()
 
 export const ExpenseResponseSchema = z.object({
   id: z.string(),
@@ -246,18 +261,22 @@ export const InvoiceItemInputSchema = z.object({
   unitPriceCents: z.number().int().min(0, 'Unit price cannot be negative'),
 })
 
-export const CreateInvoiceSchema = z.object({
+const InvoiceFieldsSchema = z.object({
   vendorId: z.string().nullable().optional(),
   billToName: z.string().max(200).nullable().optional(),
   issueDate: z.string().datetime(),
   dueDate: z.string().datetime().nullable().optional(),
-  status: InvoiceStatusSchema.optional().default('draft'),
-  taxCents: z.number().int().min(0).optional().default(0),
+  status: InvoiceStatusSchema.optional(),
+  taxCents: z.number().int().min(0).optional(),
   note: z.string().max(1000).nullable().optional(),
   items: z.array(InvoiceItemInputSchema).optional(),
 })
+export const CreateInvoiceSchema = InvoiceFieldsSchema.extend({
+  status: InvoiceStatusSchema.optional().default('draft'),
+  taxCents: z.number().int().min(0).optional().default(0),
+})
 
-export const UpdateInvoiceSchema = CreateInvoiceSchema.partial()
+export const UpdateInvoiceSchema = InvoiceFieldsSchema.partial()
 
 export const InvoiceItemResponseSchema = z.object({
   id: z.string(),
@@ -323,16 +342,20 @@ export const PurchaseOrderItemInputSchema = z.object({
   unitPriceCents: z.number().int().min(0, 'Unit price cannot be negative'),
 })
 
-export const CreatePurchaseOrderSchema = z.object({
+const PurchaseOrderFieldsSchema = z.object({
   vendorId: z.string().nullable().optional(),
   issueDate: z.string().datetime(),
-  status: PurchaseOrderStatusSchema.optional().default('draft'),
-  taxCents: z.number().int().min(0).optional().default(0),
+  status: PurchaseOrderStatusSchema.optional(),
+  taxCents: z.number().int().min(0).optional(),
   note: z.string().max(1000).nullable().optional(),
   items: z.array(PurchaseOrderItemInputSchema).optional(),
 })
+export const CreatePurchaseOrderSchema = PurchaseOrderFieldsSchema.extend({
+  status: PurchaseOrderStatusSchema.optional().default('draft'),
+  taxCents: z.number().int().min(0).optional().default(0),
+})
 
-export const UpdatePurchaseOrderSchema = CreatePurchaseOrderSchema.partial()
+export const UpdatePurchaseOrderSchema = PurchaseOrderFieldsSchema.partial()
 
 export const PurchaseOrderItemResponseSchema = z.object({
   id: z.string(),

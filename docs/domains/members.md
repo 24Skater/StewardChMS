@@ -359,7 +359,7 @@ Household pages call `apiRequest` directly; there is no dedicated `useHouseholds
 1. Add the column to the `Member` model in `backend/prisma/schema.prisma`.
 2. Run `npm run db:migrate -w backend` to create and apply the migration.
 3. Run `npm run db:generate -w backend` to regenerate the Prisma client.
-4. Add the field to `createMemberSchema` (and by extension `updateMemberSchema`, which is `createMemberSchema.partial()`) in `backend/src/routes/members.ts`.
+4. Add the field to `memberFieldsSchema` in `backend/src/routes/members.ts`; `createMemberSchema` and `updateMemberSchema` are both built from it. If the field has a default, add the `.default()` in `createMemberSchema` only, or every update that omits the field will reset it.
 5. Add the field to the `formatMemberResponse` helper in the same file.
 6. Update the shared Zod schema in `shared/src/schemas/` if frontend validation is needed.
 7. Add the form input to `MemberFormPage` and the display to `MemberDetailPage`.

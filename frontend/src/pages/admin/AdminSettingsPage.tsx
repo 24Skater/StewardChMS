@@ -82,7 +82,7 @@ function AdminSettingsPage() {
   const bulkUpdateMutation = useBulkUpdateSettings()
 
   // Church form
-  const churchForm = useForm<ChurchSettings>({
+  const churchForm = useForm<z.input<typeof churchSettingsSchema>, unknown, ChurchSettings>({
     resolver: zodResolver(churchSettingsSchema),
     defaultValues: {
       name: '',
@@ -109,7 +109,7 @@ function AdminSettingsPage() {
   })
 
   // Branding form
-  const brandingForm = useForm<BrandingSettings>({
+  const brandingForm = useForm<z.input<typeof brandingSettingsSchema>, unknown, BrandingSettings>({
     resolver: zodResolver(brandingSettingsSchema),
     defaultValues: {
       logo_url: '',
@@ -126,7 +126,7 @@ function AdminSettingsPage() {
   })
 
   // Email form
-  const emailForm = useForm<EmailSettings>({
+  const emailForm = useForm<z.input<typeof emailSettingsSchema>, unknown, EmailSettings>({
     resolver: zodResolver(emailSettingsSchema),
     defaultValues: {
       provider: 'none',
@@ -151,7 +151,7 @@ function AdminSettingsPage() {
   })
 
   // Security form
-  const securityForm = useForm<SecuritySettings>({
+  const securityForm = useForm<z.input<typeof securitySettingsSchema>, unknown, SecuritySettings>({
     resolver: zodResolver(securitySettingsSchema),
     defaultValues: {
       session_timeout: 7,

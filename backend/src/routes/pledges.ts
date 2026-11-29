@@ -13,16 +13,22 @@ const router = Router()
 
 const pledgeStatusSchema = z.enum(['active', 'completed', 'canceled'])
 
-const createPledgeSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const pledgeFieldsSchema = z.object({
   memberId: z.string().min(1, 'Member is required'),
   fundId: z.string().nullable().optional(),
   amountCents: z.number().int().positive('Amount must be positive'),
   startDate: z.string().nullable().optional(),
   endDate: z.string().nullable().optional(),
+  status: pledgeStatusSchema.optional(),
+})
+const createPledgeSchema = pledgeFieldsSchema.extend({
   status: pledgeStatusSchema.optional().default('active'),
 })
 
-const updatePledgeSchema = createPledgeSchema.partial()
+const updatePledgeSchema = pledgeFieldsSchema.partial()
 
 // ============================================
 // Routes

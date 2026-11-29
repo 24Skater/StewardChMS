@@ -13,7 +13,10 @@ const router = Router()
 
 const memberStatusSchema = z.enum(['active', 'inactive', 'visitor'])
 
-const createMemberSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const memberFieldsSchema = z.object({
   firstName: z.string().min(1, 'First name is required').max(100),
   lastName: z.string().min(1, 'Last name is required').max(100),
   email: z.string().email('Invalid email').nullable().optional(),
@@ -23,12 +26,15 @@ const createMemberSchema = z.object({
   state: z.string().max(50).nullable().optional(),
   zip: z.string().max(20).nullable().optional(),
   dateOfBirth: z.string().nullable().optional(),
-  status: memberStatusSchema.optional().default('active'),
+  status: memberStatusSchema.optional(),
   notes: z.string().nullable().optional(),
   profilePhotoUrl: z.string().url().nullable().optional(),
 })
+const createMemberSchema = memberFieldsSchema.extend({
+  status: memberStatusSchema.optional().default('active'),
+})
 
-const updateMemberSchema = createMemberSchema.partial()
+const updateMemberSchema = memberFieldsSchema.partial()
 
 const memberSearchParamsSchema = z.object({
   search: z.string().optional(),
@@ -420,7 +426,7 @@ router.post('/import', requireAuth, requirePermission('members.write'), async (r
         results.failed++
         results.errors.push({
           row: rowNum,
-          message: parseResult.error.errors.map(e => e.message).join(', '),
+          message: parseResult.error.issues.map(e => e.message).join(', '),
         })
         continue
       }

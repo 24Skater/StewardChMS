@@ -19,16 +19,23 @@ const purchaseOrderItemInputSchema = z.object({
   unitPriceCents: z.number().int().min(0, 'Unit price cannot be negative'),
 })
 
-const createPurchaseOrderSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const purchaseOrderFieldsSchema = z.object({
   vendorId: z.string().nullable().optional(),
   issueDate: z.string(),
-  status: purchaseOrderStatusSchema.optional().default('draft'),
-  taxCents: z.number().int().min(0).optional().default(0),
+  status: purchaseOrderStatusSchema.optional(),
+  taxCents: z.number().int().min(0).optional(),
   note: z.string().max(1000).nullable().optional(),
   items: z.array(purchaseOrderItemInputSchema).optional(),
 })
+const createPurchaseOrderSchema = purchaseOrderFieldsSchema.extend({
+  status: purchaseOrderStatusSchema.optional().default('draft'),
+  taxCents: z.number().int().min(0).optional().default(0),
+})
 
-const updatePurchaseOrderSchema = createPurchaseOrderSchema.partial()
+const updatePurchaseOrderSchema = purchaseOrderFieldsSchema.partial()
 
 const createPurchaseOrderItemSchema = purchaseOrderItemInputSchema.extend({
   sortOrder: z.number().int().optional(),

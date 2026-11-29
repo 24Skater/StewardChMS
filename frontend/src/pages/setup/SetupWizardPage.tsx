@@ -123,7 +123,7 @@ function SetupWizardPage() {
   })
 
   // Step 2 Form
-  const step2Form = useForm<Step2Data>({
+  const step2Form = useForm<z.input<typeof step2Schema>, unknown, Step2Data>({
     resolver: zodResolver(step2Schema),
     defaultValues: {
       churchName: '',
@@ -139,7 +139,7 @@ function SetupWizardPage() {
   })
 
   // Step 3 Form
-  const step3Form = useForm<Step3Data>({
+  const step3Form = useForm<z.input<typeof step3Schema>, unknown, Step3Data>({
     resolver: zodResolver(step3Schema),
     defaultValues: {
       primaryColor: '#2563EB',
@@ -148,7 +148,7 @@ function SetupWizardPage() {
   })
 
   // Step 4 Form
-  const step4Form = useForm<Step4Data>({
+  const step4Form = useForm<z.input<typeof step4Schema>, unknown, Step4Data>({
     resolver: zodResolver(step4Schema),
     defaultValues: {
       emailProvider: 'none',

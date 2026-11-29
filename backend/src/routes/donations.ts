@@ -13,18 +13,24 @@ const router = Router()
 
 const paymentMethodSchema = z.enum(['cash', 'check', 'card', 'online', 'other'])
 
-const createDonationSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const donationFieldsSchema = z.object({
   memberId: z.string().nullable().optional(),
   guestName: z.string().max(100).nullable().optional(),
   amountCents: z.number().int().positive('Amount must be positive'),
-  currency: z.string().default('USD'),
+  currency: z.string(),
   fundId: z.string().nullable().optional(),
   method: paymentMethodSchema,
   receivedAt: z.string(),
   note: z.string().max(500).nullable().optional(),
 })
+const createDonationSchema = donationFieldsSchema.extend({
+  currency: z.string().default('USD'),
+})
 
-const updateDonationSchema = createDonationSchema.partial()
+const updateDonationSchema = donationFieldsSchema.partial()
 
 // ============================================
 // Routes

@@ -91,15 +91,21 @@ Create `shared/src/schemas/service-notes.ts`. Export every schema and its inferr
 ```typescript
 import { z } from 'zod'
 
-export const createServiceNoteSchema = z.object({
+// No defaults here: both the create and update schemas are built from this
+const serviceNoteFieldsSchema = z.object({
   title:       z.string().min(1, 'Title is required').max(200),
   body:        z.string().nullable().optional(),
   publishedAt: z.string().datetime().nullable().optional(),
+  isPinned:    z.boolean().optional(),
+})
+
+export const createServiceNoteSchema = serviceNoteFieldsSchema.extend({
+  isPinned:    z.boolean().default(false),
 })
 
 export type CreateServiceNoteRequest = z.infer<typeof createServiceNoteSchema>
 
-export const updateServiceNoteSchema = createServiceNoteSchema.partial()
+export const updateServiceNoteSchema = serviceNoteFieldsSchema.partial()
 export type UpdateServiceNoteRequest = z.infer<typeof updateServiceNoteSchema>
 
 export const serviceNoteQuerySchema = z.object({
@@ -109,6 +115,13 @@ export const serviceNoteQuerySchema = z.object({
 
 export type ServiceNoteQuery = z.infer<typeof serviceNoteQuerySchema>
 ```
+
+> **Never build an update schema from a schema that has defaults.** Zod applies a
+> default even through `.partial()`, so `createSchema.partial()` fills in every
+> defaulted field the request left out, and the update overwrites the stored
+> value. Put `.default()` on the create schema only, as above, and add a test that
+> updates one field and checks the others are unchanged
+> (see `backend/src/routes/partial-updates.test.ts`).
 
 Then re-export from `shared/src/schemas/index.ts`:
 
@@ -142,13 +155,19 @@ const router = Router()
 // Zod Schemas (inline -- see CLAUDE.md note on shared build order)
 // ============================================
 
-const createSchema = z.object({
+// No defaults here: see the warning in Step 3
+const fieldsSchema = z.object({
   title:       z.string().min(1, 'Title is required').max(200),
   body:        z.string().nullable().optional(),
   publishedAt: z.string().datetime().nullable().optional(),
+  isPinned:    z.boolean().optional(),
 })
 
-const updateSchema = createSchema.partial()
+const createSchema = fieldsSchema.extend({
+  isPinned:    z.boolean().default(false),
+})
+
+const updateSchema = fieldsSchema.partial()
 
 const querySchema = z.object({
   page:  z.coerce.number().int().positive().optional().default(1),

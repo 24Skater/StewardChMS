@@ -14,14 +14,20 @@ router.use(requireAuth)
 // Schemas
 // ============================================
 
-const createMinistrySchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const ministryFieldsSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   description: z.string().optional(),
   parentId: z.string().optional(),
+  isActive: z.boolean(),
+})
+const createMinistrySchema = ministryFieldsSchema.extend({
   isActive: z.boolean().default(true),
 })
 
-const updateMinistrySchema = createMinistrySchema.partial()
+const updateMinistrySchema = ministryFieldsSchema.partial()
 
 // ============================================
 // GET /api/ministries

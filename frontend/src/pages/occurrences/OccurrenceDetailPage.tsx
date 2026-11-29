@@ -93,7 +93,7 @@ export default function OccurrenceDetailPage() {
   const [showWorshipItemForm, setShowWorshipItemForm] = useState(false)
 
   // Forms
-  const registrationForm = useForm<RegistrationFormData>({
+  const registrationForm = useForm<z.input<typeof registrationSchema>, unknown, RegistrationFormData>({
     resolver: zodResolver(registrationSchema),
     defaultValues: { type: 'member', partySize: 1 },
   })
@@ -103,7 +103,7 @@ export default function OccurrenceDetailPage() {
     defaultValues: { type: 'member' },
   })
 
-  const worshipItemForm = useForm<WorshipItemFormData>({
+  const worshipItemForm = useForm<z.input<typeof worshipItemSchema>, unknown, WorshipItemFormData>({
     resolver: zodResolver(worshipItemSchema),
     defaultValues: { itemType: 'song' },
   })

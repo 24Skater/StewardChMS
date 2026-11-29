@@ -17,19 +17,25 @@ const recurrenceRuleSchema = z.object({
   weekOfMonth: z.number().min(1).max(5).optional(),
 })
 
-const createEventSchema = z.object({
+// Defaults belong to the create schema only. Zod 4 applies a default even
+// through .partial(), so an update built from it would overwrite the fields
+// the request left out.
+const eventFieldsSchema = z.object({
   title: z.string().min(1, 'Title is required').max(200),
   description: z.string().nullable().optional(),
   location: z.string().nullable().optional(),
   category: z.string().nullable().optional(),
   ministryId: z.string().nullable().optional(),
-  isRecurring: z.boolean().default(false),
+  isRecurring: z.boolean(),
   recurrenceRule: z.string().nullable().optional(),
   startDatetime: z.string().nullable().optional(),
   endDatetime: z.string().nullable().optional(),
 })
+const createEventSchema = eventFieldsSchema.extend({
+  isRecurring: z.boolean().default(false),
+})
 
-const updateEventSchema = createEventSchema.partial()
+const updateEventSchema = eventFieldsSchema.partial()
 
 const eventSearchParamsSchema = z.object({
   dateFrom: z.string().optional(),
