@@ -74,5 +74,8 @@ function normalizePath(path: string): string {
 }
 
 export function findExemption(method: string, path: string): ExemptRequest | undefined {
-  return method === 'POST' ? EXEMPT_POSTS[normalizePath(path)] : undefined
+  if (method !== 'POST') return undefined
+  // Staff check one child out at /checkout/:checkInId; the policy is the same.
+  const key = normalizePath(path).replace(/^(\/api\/kids-checkin\/checkout)\/[^/]+$/, '$1')
+  return EXEMPT_POSTS[key]
 }

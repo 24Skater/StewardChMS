@@ -368,8 +368,6 @@ describe('what a READ_ONLY church can still do', () => {
       return checkIn.id
     })
 
-    const byId = await call(A, 'post', `/api/kids-checkin/checkout/${checkInId}`, tokenFor(A))
-    expect(byId.status).toBe(402)
     const checkIn = await call(A, 'post', '/api/kids-checkin/checkin', tokenFor(A)).send({})
     expect(checkIn.status).toBe(402)
 
@@ -378,6 +376,9 @@ describe('what a READ_ONLY church can still do', () => {
       securityCode: code,
     })
     expect(revoked.status).toBe(402)
+    const checkOutById = () =>
+      call(A, 'post', `/api/kids-checkin/checkout/${checkInId}`, tokenFor(A))
+    expect((await checkOutById()).status).toBe(402)
 
     setState(A, 'READ_ONLY')
     const res = await call(A, 'post', '/api/kids-checkin/checkout', tokenFor(A)).send({
@@ -385,6 +386,14 @@ describe('what a READ_ONLY church can still do', () => {
     })
     expect(res.status).toBe(200)
     expect(res.body.checkedOutAt).toBeTruthy()
+
+    // The button beside each child on the staff page.
+    await runInOrg({ ...A, readOnly: false }, async () => {
+      await prisma.checkIn.update({ where: { id: checkInId }, data: { checkedOutAt: null } })
+    })
+    const byId = await checkOutById()
+    expect(byId.status).toBe(200)
+    expect(byId.body.checkedOutAt).toBeTruthy()
   })
 
   it('opens a schedule period without sending or stamping reminders', async () => {
