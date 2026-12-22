@@ -195,6 +195,8 @@ Two things changed in the bundled compose files, and one of them can break an ex
 
 - **Port 3001 is reachable from the server itself only.** A proxy or uptime monitor that used `http://your-server:3001` from another machine or container must use port 80. Do not publish 3001 again in an override file: callers who skip nginx could then dodge the sign-in limits.
 - **`TRUST_PROXY` now defaults to `1`** there. Set `2` if another proxy stands in front of the bundled nginx. See [Behind a reverse proxy](#behind-a-reverse-proxy-trust_proxy).
+- **Single sign-on behind an HTTPS proxy now uses an `https://` callback address.** If you registered the `http://` one with your identity provider, register `https://your-domain.com/api/auth/sso/callback`.
+- **Pages can no longer be shown in a frame.** If another website of yours displays one in an `<iframe>`, replace it with a link.
 
 ### Stopping the Stack
 
@@ -254,10 +256,10 @@ npm run db:studio -w backend
 
 The `frontend` container runs nginx on port 80 using `frontend/nginx.conf`. It handles four concerns:
 
-1. **API proxy** — `/api/*` requests are forwarded to `http://backend:3001` inside the Docker network. Headers `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto` are preserved.
+1. **API proxy** — `/api/*` requests are forwarded to `http://backend:3001` inside the Docker network. Headers `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto` are passed on. An `X-Forwarded-Proto` of `http` or `https` from an outer proxy is kept; anything else is replaced with the scheme nginx received.
 2. **Public schedule proxy** — `/public/*` requests are forwarded to the backend without authentication (used by the ministry schedule kiosk display).
 3. **SPA fallback** — All other paths serve `index.html`, allowing React Router to handle client-side navigation without 404s at the nginx layer.
-4. **Static asset caching** — JS, CSS, images, and fonts are served with `Cache-Control: public, immutable` and a 1-year `Expires` header. Gzip is enabled for text responses >= 1024 bytes.
+4. **Static asset caching** — JS, CSS, images, and fonts are served with `Cache-Control: public, immutable` and a 1-year `Expires` header. Gzip is enabled for text responses >= 1024 bytes. `index.html` is sent with `Cache-Control: no-cache`, so browsers pick up a new version after an upgrade. Pages and files cannot be framed by other sites (`X-Frame-Options: DENY`, `frame-ancestors 'none'`).
 
 The frontend container on port 80 is the single public entry point. Port 3001 is published on `127.0.0.1` only, so it cannot be reached from another machine. If something elsewhere used `http://your-server:3001`, point it at port 80 instead.
 
@@ -311,7 +313,7 @@ server {
     ssl_certificate /etc/letsencrypt/live/your-domain.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/your-domain.com/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
-    # ... existing location blocks from frontend/nginx.conf ...
+    # ... everything else in the server block of frontend/nginx.conf; keep its map blocks above ...
 }
 server {
     listen 80;
@@ -321,7 +323,7 @@ server {
 
   **Option B — External reverse proxy (Caddy, Traefik, cloud load balancer)**
 
-  Point the proxy at port 80 on the host and let it handle TLS termination. Set `TRUST_PROXY=2` (see [Rate Limiting](#rate-limiting)). Ensure it sets `X-Forwarded-Proto: https` so the backend sets the `Secure` cookie flag correctly.
+  Point the proxy at port 80 on the host and let it handle TLS termination. Set `TRUST_PROXY=2` (see [Rate Limiting](#rate-limiting)). Ensure it sets `X-Forwarded-Proto: https`, so single sign-on builds an `https://` callback address.
 
 ### Stripe
 
@@ -648,7 +650,7 @@ Sessions use httpOnly cookies named `steward_session`. Cookie options in product
 HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800
 ```
 
-- `Secure` is set automatically when `NODE_ENV=production`. Ensure the reverse proxy sets `X-Forwarded-Proto: https`.
+- `Secure` is set automatically when `NODE_ENV=production`, whatever the request headers say. Browsers then send the cookie over HTTPS only (and to `localhost`).
 - `SameSite=Strict` prevents the session cookie from being sent in cross-site requests, mitigating CSRF.
 - The API also accepts `Authorization: Bearer <token>` headers as a fallback for non-browser API clients.
 

@@ -91,6 +91,51 @@ describe('TRUST_PROXY', () => {
   })
 })
 
+// These break silently: nothing in the app fails when a header is missing.
+describe('frontend/nginx.conf', () => {
+  const read = (file: string) =>
+    readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
+  const nginx = read('frontend/nginx.conf')
+
+  it('passes an outer proxy\'s scheme on only when it is exactly http or https', () => {
+    expect(nginx).toMatch(
+      /map \$http_x_forwarded_proto \$forwarded_proto \{\s+default \$scheme;\s+https https;\s+http http;\s+\}/
+    )
+    const values = [...nginx.matchAll(/X-Forwarded-Proto\s+(\S+);/g)].map((match) => match[1])
+    expect(new Set(values)).toEqual(new Set(['$forwarded_proto']))
+  })
+
+  it.each([
+    'X-Frame-Options',
+    'Content-Security-Policy',
+    'X-Content-Type-Options',
+    'Referrer-Policy',
+  ])('adds %s only where the backend did not send it', (header) => {
+    const upstream = header.toLowerCase().replaceAll('-', '_')
+    const [, variable] = nginx.match(new RegExp(`add_header ${header} (\\$\\w+) always;`)) ?? []
+    expect(variable).toBeDefined()
+    expect(nginx).toContain(`map $upstream_http_${upstream} ${variable} {`)
+  })
+
+  // One add_header inside a location drops every inherited one.
+  it('sets headers for the whole server, never inside a location', () => {
+    const uncommented = nginx.replace(/#.*/g, '')
+    const locations = [...uncommented.matchAll(/location[^{]*\{[^}]*\}/g)].map((m) => m[0])
+    expect(locations.length).toBeGreaterThan(0)
+    expect(locations.filter((block) => block.includes('add_header'))).toEqual([])
+  })
+
+  it('redirects without naming a scheme', () => {
+    expect(nginx).toContain('absolute_redirect off;')
+  })
+
+  // nginx listens on IPv4 only, and localhost can mean ::1.
+  it.each(['frontend/Dockerfile', 'docker-compose.yml', 'docker-compose.existing-db.yml'])(
+    '%s checks the frontend on 127.0.0.1',
+    (file) => expect(read(file)).not.toMatch(/localhost:80\b/)
+  )
+})
+
 describe('the Stripe webhook and the general limit', () => {
   const webhook = '/api/online-giving/webhook'
 
