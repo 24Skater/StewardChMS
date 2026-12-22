@@ -47,7 +47,7 @@ function createPrismaClient() {
           // function touches; this structural view is exactly the keys it reads.
           const bag = args as Record<string, unknown> & { _bypassOrgScope?: boolean }
 
-          if (needsWriteAccess(model ?? '', operation)) await assertWritable()
+          if (needsWriteAccess(model ?? '', operation, args)) await assertWritable()
 
           if (bag?._bypassOrgScope === true) {
             delete bag._bypassOrgScope

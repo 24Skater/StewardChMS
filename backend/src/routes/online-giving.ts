@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express'
 import { z } from 'zod'
 import Stripe from 'stripe'
 import prisma from '../lib/prisma.js'
-import { currentOrgId, requireOrgId, runInOrg } from '../lib/org-context.js'
+import { currentOrg, currentOrgId, requireOrgId, runInOrg } from '../lib/org-context.js'
 import { rootDomain } from '../lib/platform-domain.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 
@@ -74,7 +74,9 @@ router.get('/config', async (_req: Request, res: Response) => {
 
     res.json({
       stripePublicKey: stripePublicKey?.value || null,
-      givingEnabled: givingEnabled?.value === true,
+      // Off while the subscription is read-only, so no donor fills in a form
+      // that would be refused.
+      givingEnabled: givingEnabled?.value === true && !currentOrg()?.readOnly,
       churchName: churchName?.value || 'Church',
       funds,
     })

@@ -61,7 +61,8 @@ export class ApiClientError extends Error {
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const data = await response.json().catch(() => ({ error: 'Unknown error' }))
-    if (response.status === 402 && data.code?.startsWith('subscription_')) {
+    // 402 is only ever the subscription gate, detailed or neutral.
+    if (response.status === 402) {
       window.dispatchEvent(new CustomEvent(SUBSCRIPTION_REFUSED_EVENT, { detail: data }))
     }
     throw new ApiClientError(response.status, data)

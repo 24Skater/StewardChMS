@@ -136,6 +136,21 @@ describe('reads and writes by state', () => {
     expect(res.body.billingUrl).toBe('https://console.example.org/dashboard')
   })
 
+  const NEUTRAL = { error: 'This is not available right now.', code: 'not_available' }
+
+  it.each([
+    ['nobody', () => undefined],
+    ['a bad token', () => 'not-a-token'],
+    ["another church's session", () => tokenFor(B)],
+  ])('tells %s nothing about billing', async (_who, token) => {
+    for (const state of ['READ_ONLY', 'REVOKED'] as const) {
+      setState(A, state)
+      const res = await call(A, 'post', '/api/funds', token()).send({ name: 'x' })
+      expect(res.status).toBe(402)
+      expect(res.body).toEqual(NEUTRAL)
+    }
+  })
+
   it.each(['REVOKED', undefined] as const)('%s reads nothing and writes nothing', async (state) => {
     setState(A, state)
     for (const res of [await call(A, 'get', '/api/funds', tokenFor(A)), await addFund(A)]) {
@@ -215,9 +230,39 @@ describe('the data layer backstop', () => {
       'password reset tokens',
       () => prisma.passwordResetToken.deleteMany({ where: { userId: 'nobody' } }),
     ],
-    ['a person’s own account', () => prisma.user.updateMany({ where: { id: 'no' }, data: {} })],
+    [
+      'a new password',
+      () => prisma.user.updateMany({ where: { id: 'no' }, data: { passwordHash: 'h' } }),
+    ],
   ])('allows %s', async (_name, write) => {
     await expect(inA<unknown>(write)).resolves.toBeDefined()
+  })
+
+  const person = () => ({ email: `p${Math.random()}@example.org`, passwordHash: 'h' })
+  const me = () => ({ id: userId })
+
+  it.each([
+    ['create', () => prisma.user.create({ data: person() })],
+    ['createMany', () => prisma.user.createMany({ data: [person()] })],
+    ['delete', () => prisma.user.delete({ where: { id: 'no' } })],
+    ['deleteMany', () => prisma.user.deleteMany({ where: { id: 'no' } })],
+    ['upsert', () => prisma.user.upsert({ where: me(), update: {}, create: person() })],
+    ['a rename', () => prisma.user.update({ where: me(), data: { name: 'x' } })],
+    [
+      'deactivation beside a password',
+      () => prisma.user.update({ where: me(), data: { passwordHash, isActive: false } }),
+    ],
+    [
+      'a nested write',
+      () =>
+        prisma.user.update({
+          where: me(),
+          data: { passwordHash, userRoles: { deleteMany: {} } },
+        }),
+    ],
+    ['an empty update', () => prisma.user.update({ where: me(), data: {} })],
+  ])('refuses user %s', async (_name, write) => {
+    await expect(inA<unknown>(write)).rejects.toBeInstanceOf(EntitlementError)
   })
 })
 
@@ -286,9 +331,60 @@ describe('what a READ_ONLY church can still do', () => {
       amountCents: 500,
     })
     expect(res.status).toBe(402)
-    expect(res.body.code).toBe('subscription_read_only')
-    expect(res.body.error).toBe('Online giving is not available right now.')
-    expect(res.body.billingUrl).toBeUndefined()
+    expect(res.body).toEqual({
+      error: 'This is not available right now.',
+      code: 'not_available',
+    })
+  })
+
+  it('tells donors that giving is off, before they fill in the form', async () => {
+    const enabled = { orgId: A.orgId, category: 'giving', key: 'online_enabled' }
+    await runInOrg({ ...A, readOnly: false }, async () => {
+      await prisma.setting.upsert({
+        where: { org_category_key: enabled },
+        update: { value: true },
+        create: { ...enabled, value: true },
+      })
+    })
+    expect((await call(A, 'get', '/api/online-giving/config')).body.givingEnabled).toBe(false)
+    setState(A, 'ACTIVE')
+    expect((await call(A, 'get', '/api/online-giving/config')).body.givingEnabled).toBe(true)
+  })
+
+  it('checks a child out, but not in', async () => {
+    const code = 'ZZ99'
+    const checkInId = await runInOrg({ ...A, readOnly: false }, async () => {
+      const orgId = A.orgId
+      const child = await prisma.member.create({
+        data: { orgId, firstName: 'Kid', lastName: 'Lee', isChild: true, securityCode: code },
+      })
+      const event = await prisma.event.create({ data: { orgId, title: 'Sunday' } })
+      const occurrence = await prisma.eventOccurrence.create({
+        data: { orgId, eventId: event.id, startsAt: new Date() },
+      })
+      const checkIn = await prisma.checkIn.create({
+        data: { orgId, eventOccurrenceId: occurrence.id, memberId: child.id },
+      })
+      return checkIn.id
+    })
+
+    const byId = await call(A, 'post', `/api/kids-checkin/checkout/${checkInId}`, tokenFor(A))
+    expect(byId.status).toBe(402)
+    const checkIn = await call(A, 'post', '/api/kids-checkin/checkin', tokenFor(A)).send({})
+    expect(checkIn.status).toBe(402)
+
+    setState(A, 'REVOKED')
+    const revoked = await call(A, 'post', '/api/kids-checkin/checkout', tokenFor(A)).send({
+      securityCode: code,
+    })
+    expect(revoked.status).toBe(402)
+
+    setState(A, 'READ_ONLY')
+    const res = await call(A, 'post', '/api/kids-checkin/checkout', tokenFor(A)).send({
+      securityCode: code,
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.checkedOutAt).toBeTruthy()
   })
 
   it('opens a schedule period without sending or stamping reminders', async () => {

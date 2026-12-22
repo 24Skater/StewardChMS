@@ -1,19 +1,29 @@
 import { NextFunction, Request, Response } from 'express'
+import { verifyToken } from '../lib/auth.js'
 import { runInOrg } from '../lib/org-context.js'
+import { extractToken } from './auth.js'
 import {
   billingUrl,
   INACTIVE_MESSAGE,
   orgAccess,
   READ_ONLY_MESSAGE,
 } from '../lib/platform/entitlements.js'
-import { findExemption, normalizePath, PUBLIC_REFUSALS } from '../lib/platform/write-policy.js'
+import { findExemption } from '../lib/platform/write-policy.js'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/** Whether the caller holds a valid session for the church it is asking. */
+async function isSignedIn(req: Request): Promise<boolean> {
+  const token = extractToken(req)
+  const session = token ? await verifyToken(token) : null
+  return session !== null && session.orgId === req.org?.orgId
+}
 
 /**
  * Mounted right after `resolveOrg`. A church with no access gets 402; a
  * read-only church gets 402 for any unsafe method that `write-policy.ts` does
- * not exempt. The data layer is told too, as the backstop.
+ * not exempt. The data layer is told too, as the backstop. Only signed-in
+ * callers are told why: a church's billing is not the public's business.
  */
 export async function requireEntitlement(
   req: Request,
@@ -34,11 +44,14 @@ export async function requireEntitlement(
     inactive || (access === 'read_only' && !SAFE_METHODS.has(req.method) && !exempt)
 
   if (refused) {
-    const publicMessage = PUBLIC_REFUSALS[normalizePath(req.path)]
+    if (!(await isSignedIn(req))) {
+      res.status(402).json({ error: 'This is not available right now.', code: 'not_available' })
+      return
+    }
     res.status(402).json({
-      error: publicMessage ?? (inactive ? INACTIVE_MESSAGE : READ_ONLY_MESSAGE),
+      error: inactive ? INACTIVE_MESSAGE : READ_ONLY_MESSAGE,
       code: inactive ? 'subscription_inactive' : 'subscription_read_only',
-      billingUrl: publicMessage ? undefined : billingUrl(),
+      billingUrl: billingUrl(),
     })
     return
   }

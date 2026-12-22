@@ -355,3 +355,146 @@ describe('request timeouts', () => {
     }
   })
 })
+
+describe('a token that is not acceptable', () => {
+  /** A console that answers with whatever token the test hands it. */
+  async function serving(sign: (key: Key, now: number) => Promise<string>, jwk?: JWK) {
+    const key = await makeKey()
+    const now = Date.parse('2026-09-03T12:00:00Z')
+    const token = await sign(key, now)
+    const fetchImpl = (async (url: string) =>
+      new Response(
+        JSON.stringify(
+          url.endsWith('jwks.json') ? { keys: [jwk ?? key.jwk] } : { token, issuer: CONSOLE_URL }
+        )
+      )) as unknown as typeof globalThis.fetch
+    return new PlatformClient({
+      consoleUrl: CONSOLE_URL,
+      serviceToken: SERVICE_TOKEN,
+      fetch: fetchImpl,
+      now: () => now,
+    })
+  }
+
+  const claims = (orgId: string) => ({
+    org: { id: orgId, slug: 'grace', status: 'ACTIVE' },
+    entitlements: ACTIVE_TABLE,
+  })
+
+  async function sign(
+    key: Key,
+    now: number,
+    { orgId = ORG_ID, audience = 'steward-apps', expiresIn = 300 } = {}
+  ) {
+    const iat = Math.floor(now / 1000) - 600
+    return new SignJWT(claims(orgId))
+      .setProtectedHeader({ alg: 'EdDSA', kid: key.kid })
+      .setIssuer(CONSOLE_URL)
+      .setAudience(audience)
+      .setIssuedAt(iat)
+      .setExpirationTime(iat + 600 + expiresIn)
+      .sign(await importPKCS8(key.pkcs8, 'EdDSA'))
+  }
+
+  const refused = async (client: PlatformClient) =>
+    expect(client.getSnapshot(ORG_ID)).rejects.toThrow(PlatformUnavailableError)
+
+  it('accepts a good one', async () => {
+    const client = await serving((key, now) => sign(key, now))
+    await expect(client.getSnapshot(ORG_ID)).resolves.toBeDefined()
+  })
+
+  it('refuses another audience', async () => {
+    await refused(await serving((key, now) => sign(key, now, { audience: 'someone-else' })))
+  })
+
+  it('refuses an expired one', async () => {
+    await refused(await serving((key, now) => sign(key, now, { expiresIn: -120 })))
+  })
+
+  it('refuses one issued for another org', async () => {
+    await refused(await serving((key, now) => sign(key, now, { orgId: randomUUID() })))
+  })
+
+  it('refuses any algorithm but EdDSA, even with the key published', async () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const jwk = { ...(await exportJWK(publicKey)), kid: 'rsa' }
+    const client = await serving(
+      async (_key, now) =>
+        new SignJWT(claims(ORG_ID))
+          .setProtectedHeader({ alg: 'RS256', kid: 'rsa' })
+          .setIssuer(CONSOLE_URL)
+          .setAudience('steward-apps')
+          .setExpirationTime(Math.floor(now / 1000) + 300)
+          .sign(privateKey),
+      jwk
+    )
+    await refused(client)
+  })
+})
+
+describe('a console that hangs', () => {
+  /** Never answers: rejects only when the client gives up. */
+  const hang = (signal: AbortSignal | null | undefined) =>
+    new Promise<never>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(new Error('aborted')))
+    })
+
+  async function setup() {
+    const server = makeConsole(await makeKey())
+    const control = { hanging: false, calls: 0 }
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      if (!control.hanging) return server.fetchImpl(url, init)
+      control.calls += 1
+      return hang(init?.signal)
+    }) as unknown as typeof globalThis.fetch
+    const client = makeClient(server, { fetch: fetchImpl, requestTimeoutMs: 20 })
+    return { server, control, client }
+  }
+
+  it('is not asked again for 30 seconds, with nothing cached', async () => {
+    const { server, control, client } = await setup()
+    control.hanging = true
+
+    await expect(client.getSnapshot(ORG_ID)).rejects.toThrow(PlatformUnavailableError)
+    server.state.nowMs += 29_000
+    await expect(client.getSnapshot(ORG_ID)).rejects.toThrow(PlatformUnavailableError)
+    expect(control.calls).toBe(1)
+
+    server.state.nowMs += 2_000
+    await expect(client.getSnapshot(ORG_ID)).rejects.toThrow(PlatformUnavailableError)
+    expect(control.calls).toBe(2)
+  })
+
+  it('serves the cache at once, and still counts 24h from the last success', async () => {
+    const { server, control, client } = await setup()
+    await client.getSnapshot(ORG_ID)
+    control.hanging = true
+
+    server.state.nowMs += 24 * HOUR - 10_000
+    expect((await client.getSnapshot(ORG_ID)).degraded).toBe(false)
+    server.state.nowMs += 5_000
+    expect((await client.getSnapshot(ORG_ID)).stale).toBe(true)
+    expect(control.calls).toBe(1)
+
+    // Still backing off, but the day is now up.
+    server.state.nowMs += 10_000
+    const late = await client.getSnapshot(ORG_ID)
+    expect(late.degraded).toBe(true)
+    expect(late.entitlements.table?.state).toBe('READ_ONLY')
+    expect(control.calls).toBe(1)
+  })
+
+  it('times out a body that stalls after the headers', async () => {
+    const server = makeConsole(await makeKey())
+    const fetchImpl = (async (_url: string, init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: () => hang(init?.signal),
+    })) as unknown as typeof globalThis.fetch
+
+    await expect(
+      makeClient(server, { fetch: fetchImpl, requestTimeoutMs: 20 }).getSnapshot(ORG_ID)
+    ).rejects.toThrow(PlatformUnavailableError)
+  }, 2_000)
+})

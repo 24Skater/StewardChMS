@@ -19,12 +19,25 @@ const WRITABLE_MODELS = new Set([
   'auditlog', // the record of who did what must not have gaps
   'revokedtoken', // signing out has to revoke the token
   'passwordresettoken', // a person must be able to get back in to export
-  'user', // a person's own password; the account is not the church's data
 ])
 
+/**
+ * A person's own password, which is all the password routes write and signing
+ * in writes nothing. Any other key on `user`, nested relations included, is
+ * refused.
+ */
+function isPasswordChange(operation: string, args: unknown): boolean {
+  if (operation !== 'update' && operation !== 'updateMany') return false
+  const keys = Object.keys((args as { data?: object } | undefined)?.data ?? {})
+  return keys.length === 1 && keys[0] === 'passwordHash'
+}
+
 /** Anything not named as a read counts as a write, so new operations fail closed. */
-export function needsWriteAccess(model: string, operation: string): boolean {
-  return !READ_OPERATIONS.has(operation) && !WRITABLE_MODELS.has(model.toLowerCase())
+export function needsWriteAccess(model: string, operation: string, args?: unknown): boolean {
+  if (READ_OPERATIONS.has(operation)) return false
+  const name = model.toLowerCase()
+  if (name === 'user') return !isPasswordChange(operation, args)
+  return !WRITABLE_MODELS.has(name)
 }
 
 interface ExemptRequest {
@@ -44,20 +57,19 @@ const EXEMPT_POSTS: Record<string, ExemptRequest> = {
   '/api/auth/reset-password': { reason: 'password reset' },
   '/api/auth/validate-password': { reason: 'only checks strength; writes nothing' },
   '/api/kiosk/activate': { reason: 'only issues a sign-in token; writes nothing' },
+  '/api/kids-checkin/checkout': {
+    reason: 'a child already checked in must always be able to be checked out',
+    recordsData: true,
+  },
+  // The handler opens the data layer itself, for the church in the signed event.
   '/api/online-giving/webhook': {
     reason: 'money already taken must always be recorded',
     whenInactive: true,
-    recordsData: true,
   },
 }
 
-/** Donors are members of the public and are not told about the church's billing. */
-export const PUBLIC_REFUSALS: Record<string, string> = {
-  '/api/online-giving/create-payment-intent': 'Online giving is not available right now.',
-}
-
 /** Express matches routes ignoring case and a trailing slash, so this does too. */
-export function normalizePath(path: string): string {
+function normalizePath(path: string): string {
   return path.toLowerCase().replace(/(?<=.)\/+$/, '')
 }
 

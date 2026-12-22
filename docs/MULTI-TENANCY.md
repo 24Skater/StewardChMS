@@ -142,10 +142,15 @@ With both set, each church's subscription is asked of the console:
 
 - The check runs right after `resolveOrg`. A read-only church is refused every
   unsafe HTTP method, and the Prisma client refuses its writes as a backstop.
+- Only a signed-in caller is told why. Anyone else gets `402 not_available`
+  with no billing link.
+- A child already checked in can always be checked out by security code.
 - What stays allowed is listed, with reasons, in
   `backend/src/lib/platform/write-policy.ts`. Money already taken is always
   recorded: this app never refuses the online giving webhook. A proxy in front
   of the app must let `POST /api/online-giving/webhook` through too.
+- The webhook credits a payment to the church named in its signed metadata, not
+  to the hostname it arrived on, because the Stripe keys are shared.
 - If the console is unreachable, the last answer is kept for 24 hours and then
   treated as read-only (revoked stays revoked). A church the app has no answer
   for yet is allowed.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useMe } from '@/hooks/useAuth'
 import { SUBSCRIPTION_REFUSED_EVENT, type ApiError } from '@/lib/api'
 
@@ -39,10 +40,12 @@ export function WriteRefusedNotice() {
 
   if (!refusal) return null
 
-  return (
+  // On the body, above dialogs: most writes are made from a modal one, which
+  // hides and disables everything inside the app root.
+  return createPortal(
     <div
       role="alert"
-      className="fixed bottom-4 left-1/2 z-50 flex w-[min(32rem,90vw)] -translate-x-1/2 items-start gap-3 rounded-lg border border-[var(--st-border)] bg-[var(--st-surface)] p-4 text-sm text-[var(--st-fg)] shadow-lg"
+      className="pointer-events-auto fixed bottom-4 left-1/2 z-[10000] flex w-[min(32rem,90vw)] -translate-x-1/2 items-start gap-3 rounded-lg border border-[var(--st-border)] bg-[var(--st-surface)] p-4 text-sm text-[var(--st-fg)] shadow-lg"
     >
       <p className="flex-1">
         {refusal.error} {refusal.billingUrl && <BillingLink href={refusal.billingUrl} />}
@@ -50,6 +53,7 @@ export function WriteRefusedNotice() {
       <button type="button" className="underline" onClick={() => setRefusal(null)}>
         Dismiss
       </button>
-    </div>
+    </div>,
+    document.body
   )
 }
