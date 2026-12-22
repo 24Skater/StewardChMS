@@ -207,25 +207,32 @@ router.post('/webhook', async (req: Request, res: Response) => {
     return
   }
 
-  // Handle the event
-  switch (event.type) {
-    case 'payment_intent.succeeded': {
-      const paymentIntent = event.data.object as Stripe.PaymentIntent
-      await handlePaymentSuccess(paymentIntent)
-      break
+  try {
+    // Handle the event
+    switch (event.type) {
+      case 'payment_intent.succeeded': {
+        const paymentIntent = event.data.object as Stripe.PaymentIntent
+        await handlePaymentSuccess(paymentIntent)
+        break
+      }
+      case 'payment_intent.payment_failed': {
+        const paymentIntent = event.data.object as Stripe.PaymentIntent
+        console.log('Payment failed:', paymentIntent.id)
+        // Update donation status if exists
+        await prisma.donation.updateMany({
+          where: { stripePaymentIntentId: paymentIntent.id },
+          data: { stripeStatus: 'failed' },
+        })
+        break
+      }
+      default:
+        console.log(`Unhandled event type: ${event.type}`)
     }
-    case 'payment_intent.payment_failed': {
-      const paymentIntent = event.data.object as Stripe.PaymentIntent
-      console.log('Payment failed:', paymentIntent.id)
-      // Update donation status if exists
-      await prisma.donation.updateMany({
-        where: { stripePaymentIntentId: paymentIntent.id },
-        data: { stripeStatus: 'failed' },
-      })
-      break
-    }
-    default:
-      console.log(`Unhandled event type: ${event.type}`)
+  } catch (error) {
+    // A 500 makes Stripe deliver it again, so a paid donation is not lost.
+    console.error('Webhook handling error:', error)
+    res.status(500).json({ error: 'Failed to process webhook' })
+    return
   }
 
   res.json({ received: true })

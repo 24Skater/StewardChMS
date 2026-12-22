@@ -75,6 +75,10 @@ app.use(cors({
 // Cookie parser for httpOnly cookie auth
 app.use(cookieParser())
 
+// Stripe signs the exact bytes it sent, so this one path must not be parsed
+// first. express.json() leaves an already-read body alone.
+app.use('/api/online-giving/webhook', express.raw({ type: 'application/json' }))
+
 // Body parsing - increase limit for CSV import
 app.use(express.json({ limit: '5mb' }))
 app.use(express.urlencoded({ extended: true }))
