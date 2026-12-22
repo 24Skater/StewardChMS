@@ -144,7 +144,8 @@ With both set, each church's subscription is asked of the console:
   unsafe HTTP method, and the Prisma client refuses its writes as a backstop.
 - Only a signed-in caller is told why. Anyone else gets `402 not_available`
   with no billing link.
-- A child already checked in can always be checked out by security code.
+- A child already checked in can still be checked out while read-only, by
+  security code or by staff.
 - What stays allowed is listed, with reasons, in
   `backend/src/lib/platform/write-policy.ts`. Money already taken is always
   recorded: this app never refuses the online giving webhook. A proxy in front
