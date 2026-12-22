@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useLogout } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
+import { ReadOnlyBanner } from '@/components/layout/SubscriptionNotice'
 import { useState } from 'react'
 import { Icon } from '@/lib/icons'
 import type { IconName } from '@/lib/icons'
@@ -180,6 +181,8 @@ export function AppLayout() {
             </div>
           </div>
         </header>
+
+        <ReadOnlyBanner />
 
         {/* Page Content */}
         <main className="p-6">

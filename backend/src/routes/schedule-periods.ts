@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express'
 import { z } from 'zod'
 import prisma from '../lib/prisma.js'
-import { requireOrgId } from '../lib/org-context.js'
+import { currentOrg, requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
 import { getEmailProvider } from '../providers/messaging/index.js'
@@ -234,7 +234,11 @@ router.get(
       const emailProvider = getEmailProvider()
       const stampedAssignmentIds = new Set<string>()
 
-      for (const slot of period.slots) {
+      // Sending a reminder stamps the assignment, so a read-only church skips it
+      // and can still open the period.
+      const dueSlots = currentOrg()?.readOnly ? [] : period.slots
+
+      for (const slot of dueSlots) {
         const assignment = slot.assignment
         if (!assignment || assignment.reminderSentAt !== null) continue
 

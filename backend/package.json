@@ -27,6 +27,7 @@
     "express": "^4.21.0",
     "express-rate-limit": "^8.2.1",
     "helmet": "^7.1.0",
+    "jose": "^5.10.0",
     "jsonwebtoken": "^9.0.2",
     "openid-client": "^6.8.8",
     "stripe": "^20.3.1",

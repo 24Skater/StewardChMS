@@ -79,7 +79,8 @@ async function grantOwner(orgId: string, email: string): Promise<void> {
     })
   )
 
-  await runInOrg({ orgId, slug: '' }, async () => {
+  // Provisioning a church is not gated by its subscription.
+  await runInOrg({ orgId, slug: '', readOnly: false }, async () => {
     await prisma.membership.upsert({
       where: { orgId_userId: { orgId, userId: user.id } },
       update: { isOwner: true },

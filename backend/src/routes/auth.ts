@@ -8,6 +8,8 @@ import { loginRateLimiter } from '../middleware/rateLimiter.js'
 import { validatePassword } from '../lib/security.js'
 import { createAuditLog } from '../lib/audit.js'
 import { EmailStubProvider } from '../providers/messaging/email-stub.js'
+import { currentOrg } from '../lib/org-context.js'
+import { billingUrl } from '../lib/platform/entitlements.js'
 import { isLocalPasswordLoginAllowed, isSsoConfigured, ssoButtonLabel } from '../lib/sso.js'
 
 const emailProvider = new EmailStubProvider()
@@ -413,6 +415,8 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
       roles,
       permissions,
       createdAt: user.createdAt.toISOString(),
+      // Present only when the church's subscription is read-only.
+      readOnly: currentOrg()?.readOnly ? { billingUrl: billingUrl() } : undefined,
     })
   } catch (error) {
     console.error('Get me error:', error)

@@ -16,6 +16,12 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 export interface OrgContext {
   orgId: string
   slug: string
+  /**
+   * Whether the data layer must refuse writes. Unset means it asks the
+   * entitlement itself; `false` is for work that is not the church's to lose,
+   * such as provisioning.
+   */
+  readOnly?: boolean
 }
 
 const storage = new AsyncLocalStorage<OrgContext>()

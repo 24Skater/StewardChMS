@@ -40,7 +40,12 @@ export interface ApiError {
   error: string
   message?: string
   details?: Record<string, string[]>
+  code?: string
+  billingUrl?: string
 }
+
+/** Fired when the server refuses something because of the church's subscription. */
+export const SUBSCRIPTION_REFUSED_EVENT = 'steward:subscription-refused'
 
 export class ApiClientError extends Error {
   status: number
@@ -56,6 +61,9 @@ export class ApiClientError extends Error {
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const data = await response.json().catch(() => ({ error: 'Unknown error' }))
+    if (response.status === 402 && data.code?.startsWith('subscription_')) {
+      window.dispatchEvent(new CustomEvent(SUBSCRIPTION_REFUSED_EVENT, { detail: data }))
+    }
     throw new ApiClientError(response.status, data)
   }
   return response.json()
@@ -158,6 +166,8 @@ export interface LoginResponse {
 export interface UserSummary extends User {
   isActive: boolean
   createdAt: string
+  /** Present only while the church's subscription is read-only. */
+  readOnly?: { billingUrl: string | null }
 }
 
 export async function login(data: LoginRequest): Promise<LoginResponse> {

@@ -6,6 +6,7 @@ import { validateEnvironment } from './lib/security.js'
 import { isAllowedOrigin } from './lib/platform-domain.js'
 import { apiRateLimiter } from './middleware/rateLimiter.js'
 import { resolveOrg } from './middleware/org.js'
+import { requireEntitlement } from './middleware/entitlement.js'
 import internalRouter from './routes/internal.js'
 import healthRouter from './routes/health.js'
 import authRouter from './routes/auth.js'
@@ -96,6 +97,8 @@ app.use('/api/internal', internalRouter)
 
 // Everything below here belongs to exactly one church, decided by the hostname.
 app.use(resolveOrg)
+// And that church's Steward subscription decides what it may do here.
+app.use(requireEntitlement)
 app.use('/api/auth', authRouter)
 // Single sign-on, when this deployment has an identity provider. Mounted under
 // /api/auth/sso, below resolveOrg, because signing in is always into a church.

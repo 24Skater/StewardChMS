@@ -125,3 +125,29 @@ thing it exists to prevent. If the database cannot be read, a validly-signed
 token is honoured and the failure logged — refusing every signed-in request
 during a blip is a worse outage than honouring a token somebody logged out of
 minutes ago.
+
+## Subscriptions
+
+**Self-hosting? There is nothing to do.** Unless both `PLATFORM_CONSOLE_URL` and
+`PLATFORM_SERVICE_TOKEN` are set, nothing is checked, no network call is made and
+nothing behaves differently.
+
+With both set, each church's subscription is asked of the console:
+
+| State | What the church can do |
+| --- | --- |
+| active, or in a grace period | everything |
+| read-only | sign in, view and export; changes get `402 subscription_read_only` |
+| revoked, or not subscribed | nothing; requests get `402 subscription_inactive` |
+
+- The check runs right after `resolveOrg`. A read-only church is refused every
+  unsafe HTTP method, and the Prisma client refuses its writes as a backstop.
+- What stays allowed is listed, with reasons, in
+  `backend/src/lib/platform/write-policy.ts`. Money already taken is always
+  recorded: this app never refuses the online giving webhook. A proxy in front
+  of the app must let `POST /api/online-giving/webhook` through too.
+- If the console is unreachable, the last answer is kept for 24 hours and then
+  treated as read-only (revoked stays revoked). A church the app has no answer
+  for yet is allowed.
+- A `GET` route that writes must skip the write when
+  `currentOrg()?.readOnly`, or the data layer will refuse it.
