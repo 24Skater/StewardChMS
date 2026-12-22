@@ -138,6 +138,8 @@ The `docker-compose.yml` at the project root orchestrates four containers:
 
 All four share the `stewardchms-network` Docker network. The `migrate` service executes `npx prisma migrate deploy && npm run db:seed` then exits (`restart: "no"`).
 
+**Published images.** Pushing a version tag (`git tag -a v0.1.0 -m "StewardChMS 0.1.0"` then `git push origin v0.1.0`) publishes `ghcr.io/24skater/stewardchms-backend`, `-frontend` and `-migrate` at that version. Pull one with `docker pull ghcr.io/24skater/stewardchms-backend:0.1.0`. The tag must point at a commit on `main` and match the versions in `package.json`.
+
 ### Environment Variable Customization
 
 ```bash
