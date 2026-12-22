@@ -82,6 +82,13 @@ describe('TRUST_PROXY', () => {
       expect(compose).not.toContain('- "3001:3001"')
     }
   )
+
+  it('nginx adds the address it saw instead of passing on the caller\'s header', () => {
+    const nginx = readFileSync(new URL('../../frontend/nginx.conf', import.meta.url), 'utf8')
+    const values = [...nginx.matchAll(/X-Forwarded-For\s+(\S+);/g)].map((match) => match[1])
+    expect(values.length).toBeGreaterThan(0)
+    expect(new Set(values)).toEqual(new Set(['$proxy_add_x_forwarded_for']))
+  })
 })
 
 describe('the Stripe webhook and the general limit', () => {
@@ -104,6 +111,7 @@ describe('the Stripe webhook and the general limit', () => {
 
     const delivered = await post(app, webhook)
     expect(delivered.body.error).toBe('Missing Stripe signature')
+    expect((await post(app, `${webhook}?x=1`)).body.error).toBe('Missing Stripe signature')
 
     for (const path of [
       `${webhook}/`,

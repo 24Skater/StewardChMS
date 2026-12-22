@@ -293,6 +293,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 | `JWT_SECRET` | yes | — | Session signing key, 32 characters minimum |
 | `PORT` | no | `3001` | Backend listen port |
 | `CORS_ORIGIN` | no | `http://localhost:5173` | Where the frontend is served from |
+| `TRUST_PROXY` | behind a proxy | `0` | How many reverse proxies are in front of the backend |
 | `JWT_EXPIRES_IN` | no | `7d` | Session lifetime |
 | `STRIPE_SECRET_KEY` | for giving | — | Stripe secret key |
 | `STRIPE_PUBLISHABLE_KEY` | for giving | — | Stripe publishable key |

@@ -189,6 +189,13 @@ docker compose --env-file docker.env up -d
 docker compose --env-file docker.env up -d --build
 ```
 
+### Upgrading
+
+Two things changed in the bundled compose files, and one of them can break an existing setup:
+
+- **Port 3001 is reachable from the server itself only.** A proxy or uptime monitor that used `http://your-server:3001` from another machine or container must use port 80. Do not publish 3001 again in an override file: callers who skip nginx could then dodge the sign-in limits.
+- **`TRUST_PROXY` now defaults to `1`** there. Set `2` if another proxy stands in front of the bundled nginx. See [Behind a reverse proxy](#behind-a-reverse-proxy-trust_proxy).
+
 ### Stopping the Stack
 
 ```bash
@@ -419,6 +426,7 @@ stripe trigger payment_intent.succeeded
 | `NODE_ENV` | No | `development` | Runtime environment. Must be `production` in all deployed environments. | `production` |
 | `PORT` | No | `3001` | TCP port the Express server listens on | `3001` |
 | `CORS_ORIGIN` | No | `http://localhost:5173` | Exact allowed CORS origin. Wildcard `*` is rejected in production. | `https://chms.your-church.com` |
+| `TRUST_PROXY` | No | `0` (`1` in the bundled compose files) | How many reverse proxies stand in front of the backend. See [Behind a reverse proxy](#behind-a-reverse-proxy-trust_proxy). | `1` |
 | `JWT_EXPIRES_IN` | No | `7d` | JWT token lifetime. Format: number + unit (d=days, h=hours, m=minutes, s=seconds). | `7d` |
 | `ADMIN_EMAIL` | No | `admin@stewardchms.local` | Email for the seeded admin account | `admin@your-church.com` |
 | `ADMIN_PASSWORD` | No | `admin123` | Password for the seeded admin account. **Must be changed before production.** | Strong 12+ char password |
@@ -606,7 +614,7 @@ Rate limit headers follow the standard `RateLimit-*` format. The Stripe webhook 
 
 #### Behind a reverse proxy: `TRUST_PROXY`
 
-Limits are counted per visitor address. Behind a proxy the app sees only the proxy's address, so all visitors share one limit, including the sign-in limit. Set `TRUST_PROXY` to the number of proxies between the visitor and the backend. Each must add the address it received the request from to `X-Forwarded-For`.
+Limits are counted per visitor address. Behind a proxy the app sees only the proxy's address, so all visitors share one limit, including the sign-in limit. Set `TRUST_PROXY` to the number of proxies between the visitor and the backend. Each must add the address it received the request from to `X-Forwarded-For`, without a port: with one, every connection counts as a new visitor.
 
 | Setup | `TRUST_PROXY` |
 |-------|---------------|
