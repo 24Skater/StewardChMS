@@ -46,7 +46,7 @@ sequenceDiagram
 ### Step-by-Step Description
 
 1. **Client sends credentials** — A POST to `/api/auth/login` with `{ email, password }` JSON body.
-2. **Rate limiting** — The `loginRateLimiter` middleware allows at most 5 attempts per 15-minute window per IP.
+2. **Rate limiting** — The `loginRateLimiter` middleware allows at most 5 failed attempts per 15-minute window per IP, and `accountLoginRateLimiter` at most 100 per 24 hours per email from all addresses.
 3. **Zod validation** — The request body is validated with `loginRequestSchema` (email must be valid, password non-empty).
 4. **User lookup** — Prisma fetches the user by email, including a deep join through `userRoles -> role -> rolePermissions -> permission`.
 5. **Active check** — If `user.isActive` is false, a 401 is returned with `{ error: "Account is inactive" }`.
@@ -474,16 +474,18 @@ In production, `CORS_ORIGIN` must be set to the exact frontend origin. Wildcard 
 
 ### Rate Limiters
 
-Four rate limiters are configured in `backend/src/middleware/rateLimiter.ts`:
+These rate limiters from `backend/src/middleware/rateLimiter.ts` are in use:
 
 | Limiter | Applied To | Window | Max Requests | Notes |
 |---------|-----------|--------|-------------|-------|
 | `loginRateLimiter` | `POST /api/auth/login` | 15 min | 5 | Successful logins not counted |
-| `authRateLimiter` | Auth endpoints generally | 15 min | 10 | |
+| `accountLoginRateLimiter` | `POST /api/auth/login` | 24 hours | 100 | Per email, all addresses; only `401` counts |
 | `apiRateLimiter` | All `/api/*` routes | 1 min | 100 | Applied globally in app.ts |
-| `bulkOperationRateLimiter` | Bulk import/export | 1 hour | 10 | |
+| `passwordResetRateLimiter` | `POST /api/auth/forgot-password` | 1 hour | 3 | Per IP, every request counts |
 
-All limiters use `express-rate-limit` and return standard headers (`RateLimit-*`) when the limit is approached or exceeded. The response body on rate limit hit is:
+The account limit also lets someone lock another person out of password sign-in for up to 24 hours, and do it again afterwards: it takes 100 wrong passwords, from 20 addresses at once or from one address in under five hours. Single sign-on, if you have set it up, is not affected, and restarting the backend clears the counter.
+
+All limiters use `express-rate-limit`; all but the account limit return standard headers (`RateLimit-*`). The response body when the per-address sign-in limit is hit is:
 ```json
 { "error": "Too many login attempts. Please try again in 15 minutes." }
 ```

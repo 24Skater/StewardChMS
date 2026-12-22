@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import rateLimit from 'express-rate-limit'
 
 /**
@@ -28,6 +29,29 @@ export const loginRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: true, // Don't count successful logins
+})
+
+/**
+ * Failed sign-ins for one account, from all addresses together. Mount it after
+ * loginRateLimiter, so what that refuses is not counted against the account.
+ * Counted in memory, per process: a restart clears it.
+ */
+export const accountLoginRateLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000, // 24 hours
+  max: 100,
+  // Exactly as sent, because that is how login looks the account up. Hashed so
+  // a huge address cannot make a huge key.
+  keyGenerator: (req) => crypto.createHash('sha256').update(req.body.email).digest('hex'),
+  skip: (req) => typeof req.body?.email !== 'string',
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 401,
+  message: {
+    error:
+      'Too many failed sign-ins for this email address. Try again in 24 hours, or use single sign-on if your church offers it.',
+  },
+  // Its headers would tell anyone how often others have failed on an address.
+  standardHeaders: false,
+  legacyHeaders: false,
 })
 
 /**

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { useTheme } from '@/hooks/useTheme'
 import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
-import { forgotPassword } from '@/lib/api'
+import { ApiClientError, forgotPassword } from '@/lib/api'
 
 const schema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -35,8 +35,12 @@ function ForgotPasswordPage() {
       setServerError(null)
       await forgotPassword(data.email)
       setSent(true)
-    } catch {
-      setServerError('Something went wrong. Please try again.')
+    } catch (error) {
+      setServerError(
+        error instanceof ApiClientError && error.status === 429
+          ? error.data.error
+          : 'Something went wrong. Please try again.'
+      )
     }
   }
 
