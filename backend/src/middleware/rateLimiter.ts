@@ -38,7 +38,8 @@ export const loginRateLimiter = rateLimit({
  */
 export const accountLoginRateLimiter = rateLimit({
   windowMs: 24 * 60 * 60 * 1000, // 24 hours
-  max: 100,
+  // One address can fail about 480 times a day, so it cannot lock an account alone.
+  max: 500,
   // Exactly as sent, because that is how login looks the account up. Hashed so
   // a huge address cannot make a huge key.
   keyGenerator: (req) => crypto.createHash('sha256').update(req.body.email).digest('hex'),

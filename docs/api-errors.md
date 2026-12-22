@@ -371,7 +371,7 @@ These rate limiters from `backend/src/middleware/rateLimiter.ts` are in use:
 | Limiter | Applied To | Window | Max Requests | Counts Successful? |
 |---------|-----------|--------|-------------|-------------------|
 | `loginRateLimiter` | `POST /api/auth/login`, per address | 15 min | 5 | No |
-| `accountLoginRateLimiter` | `POST /api/auth/login`, per email, all addresses | 24 hours | 100 | No, only `401` counts |
+| `accountLoginRateLimiter` | `POST /api/auth/login`, per email, all addresses | 24 hours | 500 | No, only `401` counts |
 | `apiRateLimiter` | All `/api/*` routes except the Stripe webhook | 1 min | 100 | Yes |
 | `passwordResetRateLimiter` | `POST /api/auth/forgot-password`, per address | 1 hour | 3 | Yes |
 

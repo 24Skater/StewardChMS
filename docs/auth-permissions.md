@@ -46,7 +46,7 @@ sequenceDiagram
 ### Step-by-Step Description
 
 1. **Client sends credentials** — A POST to `/api/auth/login` with `{ email, password }` JSON body.
-2. **Rate limiting** — The `loginRateLimiter` middleware allows at most 5 failed attempts per 15-minute window per IP, and `accountLoginRateLimiter` at most 100 per 24 hours per email from all addresses.
+2. **Rate limiting** — The `loginRateLimiter` middleware allows at most 5 failed attempts per 15-minute window per IP, and `accountLoginRateLimiter` at most 500 per 24 hours per email from all addresses.
 3. **Zod validation** — The request body is validated with `loginRequestSchema` (email must be valid, password non-empty).
 4. **User lookup** — Prisma fetches the user by email, including a deep join through `userRoles -> role -> rolePermissions -> permission`.
 5. **Active check** — If `user.isActive` is false, a 401 is returned with `{ error: "Account is inactive" }`.
@@ -479,11 +479,11 @@ These rate limiters from `backend/src/middleware/rateLimiter.ts` are in use:
 | Limiter | Applied To | Window | Max Requests | Notes |
 |---------|-----------|--------|-------------|-------|
 | `loginRateLimiter` | `POST /api/auth/login` | 15 min | 5 | Successful logins not counted |
-| `accountLoginRateLimiter` | `POST /api/auth/login` | 24 hours | 100 | Per email, all addresses; only `401` counts |
+| `accountLoginRateLimiter` | `POST /api/auth/login` | 24 hours | 500 | Per email, all addresses; only `401` counts |
 | `apiRateLimiter` | All `/api/*` routes | 1 min | 100 | Applied globally in app.ts |
 | `passwordResetRateLimiter` | `POST /api/auth/forgot-password` | 1 hour | 3 | Per IP, every request counts |
 
-The account limit also lets someone lock another person out of password sign-in for up to 24 hours, and do it again afterwards: it takes 100 wrong passwords, from 20 addresses at once or from one address in under five hours. Single sign-on, if you have set it up, is not affected, and restarting the backend clears the counter.
+The account limit also lets someone lock another person out of password sign-in for up to 24 hours, and do it again afterwards: it takes 500 wrong passwords, for example from 100 addresses at once. One address alone cannot do it, because the per-address limit stops it at about 480 a day. Single sign-on, if you have set it up, is not affected, and restarting the backend clears the counter.
 
 All limiters use `express-rate-limit`; all but the account limit return standard headers (`RateLimit-*`). The response body when the per-address sign-in limit is hit is:
 ```json

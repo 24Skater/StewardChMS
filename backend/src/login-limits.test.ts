@@ -31,11 +31,11 @@ const signIn = (app: App, email: unknown, password = 'wrong', from = newAddress(
 
 /** Wrong passwords, five from each address so the per-address limit allows them. */
 async function fail(app: App, email: string, times: number) {
-  let from = ''
-  for (let i = 0; i < times; i++) {
-    if (i % 5 === 0) from = newAddress()
-    expect((await signIn(app, email, 'wrong', from)).status, `failure ${i + 1}`).toBe(401)
+  const senders = Array.from({ length: times / 5 }, () => newAddress())
+  const failFive = async (from: string) => {
+    for (let i = 0; i < 5; i++) expect((await signIn(app, email, 'wrong', from)).status).toBe(401)
   }
+  while (senders.length > 0) await Promise.all(senders.splice(0, 20).map(failFive))
 }
 
 afterEach(() => {
@@ -48,7 +48,7 @@ describe.skipIf(!process.env.DATABASE_URL)('sign-in and reset limits', () => {
   const emails = [ADMIN, OTHER]
 
   beforeAll(async () => {
-    // A cheap hash: these cases check a password a few hundred times.
+    // A cheap hash: these cases check a password about a thousand times.
     const passwordHash = await bcrypt.hash(PASSWORD, 4)
     for (const email of emails) {
       await db.user.upsert({
@@ -67,9 +67,9 @@ describe.skipIf(!process.env.DATABASE_URL)('sign-in and reset limits', () => {
     await db.$disconnect()
   })
 
-  it('stops an account after 100 failures, whatever the address', async () => {
+  it('stops an account after 500 failures, whatever the address', async () => {
     const app = await freshApp()
-    await fail(app, ADMIN, 100)
+    await fail(app, ADMIN, 500)
     const refused = await signIn(app, ADMIN, PASSWORD)
     expect(refused.status).toBe(429)
     expect(refused.body.error).toMatch(/single sign-on/)
@@ -78,7 +78,7 @@ describe.skipIf(!process.env.DATABASE_URL)('sign-in and reset limits', () => {
     // Login matches the address exactly, so another spelling is another account.
     expect((await signIn(app, ADMIN.toUpperCase(), PASSWORD)).status).toBe(401)
 
-    await fail(app, 'nobody@example.com', 100)
+    await fail(app, 'nobody@example.com', 500)
     const unknown = await signIn(app, 'nobody@example.com')
     expect(unknown.status).toBe(429)
     expect(unknown.body).toEqual(refused.body)
@@ -96,7 +96,7 @@ describe.skipIf(!process.env.DATABASE_URL)('sign-in and reset limits', () => {
       expect((await signIn(app, ADMIN, '')).status).toBe(400)
       expect((await signIn(app, ` ${ADMIN}`)).status).toBe(400)
     }
-    await fail(app, ADMIN, 95)
+    await fail(app, ADMIN, 495)
     expect((await signIn(app, ADMIN)).status).toBe(429)
   }, 30_000)
 
