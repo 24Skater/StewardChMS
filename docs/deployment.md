@@ -252,7 +252,7 @@ The `frontend` container runs nginx on port 80 using `frontend/nginx.conf`. It h
 3. **SPA fallback** — All other paths serve `index.html`, allowing React Router to handle client-side navigation without 404s at the nginx layer.
 4. **Static asset caching** — JS, CSS, images, and fonts are served with `Cache-Control: public, immutable` and a 1-year `Expires` header. Gzip is enabled for text responses >= 1024 bytes.
 
-The frontend container on port 80 is the single public entry point. Direct external access to port 3001 is not intended in production.
+The frontend container on port 80 is the single public entry point. Port 3001 is published on `127.0.0.1` only, so it cannot be reached from another machine. If something elsewhere used `http://your-server:3001`, point it at port 80 instead.
 
 ### Using an Existing Database Container
 
@@ -314,7 +314,7 @@ server {
 
   **Option B — External reverse proxy (Caddy, Traefik, cloud load balancer)**
 
-  Point the proxy at port 80 on the host and let it handle TLS termination. Ensure it sets `X-Forwarded-Proto: https` so the backend sets the `Secure` cookie flag correctly.
+  Point the proxy at port 80 on the host and let it handle TLS termination. Set `TRUST_PROXY=2` (see [Rate Limiting](#rate-limiting)). Ensure it sets `X-Forwarded-Proto: https` so the backend sets the `Secure` cookie flag correctly.
 
 ### Stripe
 
@@ -602,7 +602,22 @@ Five rate limiters protect the API:
 | `bulkOperationRateLimiter` | 1 hour | 10 requests | Import/export endpoints |
 | `passwordResetRateLimiter` | 1 hour | 3 requests | Password reset requests |
 
-Rate limit headers follow the standard `RateLimit-*` format. For deployments behind a reverse proxy, ensure the proxy forwards `X-Forwarded-For` with the real client IP so limits apply per-client rather than per-proxy.
+Rate limit headers follow the standard `RateLimit-*` format. The Stripe webhook (`POST /api/online-giving/webhook`) is not subject to the general limit.
+
+#### Behind a reverse proxy: `TRUST_PROXY`
+
+Limits are counted per visitor address. Behind a proxy the app sees only the proxy's address, so all visitors share one limit, including the sign-in limit. Set `TRUST_PROXY` to the number of proxies between the visitor and the backend. Each must add the address it received the request from to `X-Forwarded-For`.
+
+| Setup | `TRUST_PROXY` |
+|-------|---------------|
+| Backend reached directly | unset or `0` |
+| One proxy in front of the backend | `1` |
+| Bundled docker-compose (its nginx is the only proxy) | `1`, already the default |
+| Another proxy in front of that nginx | `2` |
+
+Only a whole number is accepted; anything else stops the server at startup. A number higher than the real count, or a backend or nginx that visitors can reach while skipping a proxy, lets them claim any address and dodge the limits. With `2`, make sure port 80 is reachable only by your outer proxy.
+
+Some Docker setups (Docker Desktop, rootless Docker) hide visitor addresses from nginx. There, visitors still share one limit.
 
 ### CORS
 

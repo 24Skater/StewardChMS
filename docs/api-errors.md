@@ -372,7 +372,7 @@ Five rate limiters are configured in `backend/src/middleware/rateLimiter.ts`:
 |---------|-----------|--------|-------------|-------------------|
 | `loginRateLimiter` | `POST /api/auth/login` | 15 min | 5 | No |
 | `authRateLimiter` | Other auth routes | 15 min | 10 | Yes |
-| `apiRateLimiter` | All `/api/*` routes globally | 1 min | 100 | Yes |
+| `apiRateLimiter` | All `/api/*` routes except the Stripe webhook | 1 min | 100 | Yes |
 | `bulkOperationRateLimiter` | Import/export routes | 1 hour | 10 | Yes |
 | `passwordResetRateLimiter` | Password reset routes | 1 hour | 3 | Yes |
 
