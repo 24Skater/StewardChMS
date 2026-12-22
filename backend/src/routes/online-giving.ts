@@ -2,7 +2,8 @@ import { Router, Request, Response } from 'express'
 import { z } from 'zod'
 import Stripe from 'stripe'
 import prisma from '../lib/prisma.js'
-import { requireOrgId } from '../lib/org-context.js'
+import { currentOrgId, requireOrgId, runInOrg } from '../lib/org-context.js'
+import { rootDomain } from '../lib/platform-domain.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 
 const router = Router()
@@ -143,6 +144,8 @@ router.post('/create-payment-intent', async (req: Request, res: Response) => {
       currency: 'usd',
       description: `Donation to ${churchName} - ${fundName}`,
       metadata: {
+        // The webhook trusts this, not the hostname it arrives on.
+        orgId: requireOrgId(),
         fundId: fundId || '',
         memberId: memberId || '',
         donorName: name || '',
@@ -193,8 +196,7 @@ router.post('/webhook', async (req: Request, res: Response) => {
   let event: Stripe.Event
 
   try {
-    // Note: req.body should be raw for signature verification
-    // This requires special middleware configuration
+    // req.body is the raw bytes here: see the parser in app.ts.
     event = stripeInstance.webhooks.constructEvent(
       req.body,
       sig,
@@ -207,27 +209,17 @@ router.post('/webhook', async (req: Request, res: Response) => {
     return
   }
 
+  if (
+    event.type !== 'payment_intent.succeeded' &&
+    event.type !== 'payment_intent.payment_failed'
+  ) {
+    console.log(`Unhandled event type: ${event.type}`)
+    res.json({ received: true })
+    return
+  }
+
   try {
-    // Handle the event
-    switch (event.type) {
-      case 'payment_intent.succeeded': {
-        const paymentIntent = event.data.object as Stripe.PaymentIntent
-        await handlePaymentSuccess(paymentIntent)
-        break
-      }
-      case 'payment_intent.payment_failed': {
-        const paymentIntent = event.data.object as Stripe.PaymentIntent
-        console.log('Payment failed:', paymentIntent.id)
-        // Update donation status if exists
-        await prisma.donation.updateMany({
-          where: { stripePaymentIntentId: paymentIntent.id },
-          data: { stripeStatus: 'failed' },
-        })
-        break
-      }
-      default:
-        console.log(`Unhandled event type: ${event.type}`)
-    }
+    await recordPayment(event.type, event.data.object as Stripe.PaymentIntent)
   } catch (error) {
     // A 500 makes Stripe deliver it again, so a paid donation is not lost.
     console.error('Webhook handling error:', error)
@@ -237,6 +229,39 @@ router.post('/webhook', async (req: Request, res: Response) => {
 
   res.json({ received: true })
 })
+
+/**
+ * Runs the event inside the church it belongs to. Churches share the Stripe
+ * keys, so that is whatever the signed metadata says, not the host the event
+ * arrived on. Money already taken is recorded whatever the subscription says.
+ */
+async function recordPayment(type: string, paymentIntent: Stripe.PaymentIntent) {
+  // Only a self-hosted install, with its one church, may fall back to the host.
+  const orgId = paymentIntent.metadata?.orgId || (rootDomain() ? null : currentOrgId())
+  const org = orgId
+    ? await prisma.org.findUnique({ where: { id: orgId }, select: { id: true, slug: true } })
+    : null
+
+  if (!org) {
+    // The id only: the metadata carries donor details.
+    console.error('Webhook payment has no known church; nothing recorded:', paymentIntent.id)
+    return
+  }
+
+  await runInOrg({ orgId: org.id, slug: org.slug, readOnly: false }, async () => {
+    if (type === 'payment_intent.succeeded') {
+      await handlePaymentSuccess(paymentIntent)
+      return
+    }
+
+    console.log('Payment failed:', paymentIntent.id)
+    // A failure that arrives late must not undo a success.
+    await prisma.donation.updateMany({
+      where: { stripePaymentIntentId: paymentIntent.id, stripeStatus: { not: 'succeeded' } },
+      data: { stripeStatus: 'failed' },
+    })
+  })
+}
 
 async function handlePaymentSuccess(paymentIntent: Stripe.PaymentIntent) {
   // Check if donation already exists
@@ -258,24 +283,37 @@ async function handlePaymentSuccess(paymentIntent: Stripe.PaymentIntent) {
 
   // Create new donation record
   const metadata = paymentIntent.metadata
-  const fundId = metadata.fundId || null
-  const memberId = metadata.memberId || null
   const donorName = metadata.donorName || null
   const donorEmail = metadata.donorEmail || null
-  const note = metadata.note || null
+
+  // Looked up inside this church. A fund or member that is gone, or is another
+  // church's, is left off and kept in the note: the gift is still recorded.
+  const fund = metadata.fundId
+    ? await prisma.fund.findUnique({ where: { id: metadata.fundId }, select: { id: true } })
+    : null
+  const member = metadata.memberId
+    ? await prisma.member.findUnique({ where: { id: metadata.memberId }, select: { id: true } })
+    : null
+  const note = [
+    metadata.note,
+    metadata.fundId && !fund && `[Unknown fund id: ${metadata.fundId}]`,
+    metadata.memberId && !member && `[Unknown member id: ${metadata.memberId}]`,
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   await prisma.donation.create({
     data: {
       orgId: requireOrgId(),
       amountCents: paymentIntent.amount,
       currency: paymentIntent.currency.toUpperCase(),
-      fundId: fundId || undefined,
-      memberId: memberId || undefined,
-      guestName: !memberId ? donorName : null,
-      guestEmail: !memberId ? donorEmail : null,
+      fundId: fund?.id,
+      memberId: member?.id,
+      guestName: !member ? donorName : null,
+      guestEmail: !member ? donorEmail : null,
       method: 'online',
       receivedAt: new Date(),
-      note,
+      note: note || null,
       stripePaymentIntentId: paymentIntent.id,
       stripeChargeId: paymentIntent.latest_charge as string || null,
       stripeStatus: paymentIntent.status,

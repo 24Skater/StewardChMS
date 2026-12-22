@@ -342,7 +342,7 @@ describe('what a READ_ONLY church can still do', () => {
         object: 'event',
         type: 'payment_intent.succeeded',
         data: {
-          object: { id, amount: 1234, currency: 'usd', status: 'succeeded', metadata: {} },
+          object: { id, amount: 1234, currency: 'usd', status: 'succeeded', metadata: { orgId: A.orgId } },
         },
       })
       const signature = new Stripe('sk_test_entitlement').webhooks.generateTestHeaderString({
