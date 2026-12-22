@@ -71,11 +71,13 @@ import { DemoBanner } from './components/layout/DemoBanner'
 import { IconTestPage } from './pages/IconTestPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ResetPasswordPage from './pages/auth/ResetPasswordPage'
+import { WriteRefusedNotice } from './components/layout/SubscriptionNotice'
 
 function App() {
   return (
     <>
       <DemoBanner />
+      <WriteRefusedNotice />
       <Routes>
       {/* Public Routes */}
       <Route path="/" element={<HomePage />} />

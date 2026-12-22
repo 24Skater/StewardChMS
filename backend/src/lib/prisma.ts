@@ -1,6 +1,8 @@
 import { PrismaClient } from '@prisma/client'
 import { currentOrgId } from './org-context.js'
 import { applyOrgScope } from './tenancy.js'
+import { assertWritable } from './platform/entitlements.js'
+import { needsWriteAccess } from './platform/write-policy.js'
 
 /**
  * The database client, with tenancy enforced inside it.
@@ -19,6 +21,11 @@ import { applyOrgScope } from './tenancy.js'
  * The escape hatch is `_bypassOrgScope: true`, for the few operations that are
  * about the installation rather than a church. Every use of it should carry a
  * comment saying which.
+ *
+ * A church whose subscription is read-only is refused writes here too, so no
+ * route has to remember; the exceptions are in `platform/write-policy.ts`.
+ * Nested writes are only reachable through a top-level write, which is what is
+ * checked. Raw `$queryRaw` is not checked: keep it for reads.
  */
 
 function createPrismaClient() {
@@ -26,11 +33,21 @@ function createPrismaClient() {
 
   return client.$extends({
     query: {
+      async $executeRaw({ args, query }) {
+        await assertWritable()
+        return query(args)
+      },
+      async $executeRawUnsafe({ args, query }) {
+        await assertWritable()
+        return query(args)
+      },
       $allModels: {
         async $allOperations({ model, operation, args, query }) {
           // Prisma's per-operation argument union is wider than anything this
           // function touches; this structural view is exactly the keys it reads.
           const bag = args as Record<string, unknown> & { _bypassOrgScope?: boolean }
+
+          if (needsWriteAccess(model ?? '', operation, args)) await assertWritable()
 
           if (bag?._bypassOrgScope === true) {
             delete bag._bypassOrgScope

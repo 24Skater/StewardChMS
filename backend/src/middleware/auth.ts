@@ -8,7 +8,7 @@ import prisma from '../lib/prisma.js'
  * Extracts token from request (cookie or Authorization header).
  * Prefers cookie for security, falls back to header for API clients.
  */
-function extractToken(req: Request): string | null {
+export function extractToken(req: Request): string | null {
   // First, try to get from httpOnly cookie
   const cookieToken = req.cookies?.[COOKIE_NAME]
   if (cookieToken) {

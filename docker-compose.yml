@@ -46,6 +46,9 @@ services:
       # with this file could not be provisioned at all.
       PLATFORM_ROOT_DOMAIN: ${PLATFORM_ROOT_DOMAIN:-}
       PLATFORM_SERVICE_TOKEN: ${PLATFORM_SERVICE_TOKEN:-}
+      # Where subscriptions are checked. Unset (with the token or without)
+      # means no check at all.
+      PLATFORM_CONSOLE_URL: ${PLATFORM_CONSOLE_URL:-}
       # Single sign-on. Unset is the supported default: the SSO routes answer
       # 404 and the password form is the only way in, exactly as before. The
       # same omission that made a Docker-deployed Congregation unprovisionable

@@ -69,7 +69,8 @@ export async function seedOrgDefaults(
 ): Promise<void> {
   const withSettings = options.settings ?? true
 
-  await runInOrg({ orgId, slug: '' }, async () => {
+  // Provisioning a church is not gated by its subscription.
+  await runInOrg({ orgId, slug: '', readOnly: false }, async () => {
     if (withSettings) {
       for (const setting of defaultSettings(organizationName)) {
         await prisma.setting.upsert({
