@@ -13,7 +13,7 @@ vi.mock('@/components/ui/theme-toggle', () => ({ ThemeToggle: () => null }))
 
 describe('ForgotPasswordPage', () => {
   it('says why when the reset limit is reached', async () => {
-    const message = 'Too many password reset requests. Please try again later.'
+    const message = 'Too many password reset requests from this network. Please try again in an hour.'
     vi.mocked(forgotPassword).mockRejectedValue(new ApiClientError(429, { error: message }))
     render(
       <MemoryRouter>

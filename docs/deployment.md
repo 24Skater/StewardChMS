@@ -606,12 +606,15 @@ These rate limiters protect the API:
 |---------|--------|-------|------------|
 | `loginRateLimiter` | 15 min | 5 failures per address | `POST /api/auth/login` |
 | `accountLoginRateLimiter` | 24 hours | 500 failures per account, from all addresses | `POST /api/auth/login` |
+| `ssoRateLimiter` | 15 min | 5 failures per address | `GET /api/auth/sso/start` and `/callback` |
 | `apiRateLimiter` | 1 min | 100 requests | All `/api/*` routes (global) |
-| `passwordResetRateLimiter` | 1 hour | 3 requests per address | `POST /api/auth/forgot-password` |
+| `passwordResetRateLimiter` | 1 hour | 10 requests per address | `POST /api/auth/forgot-password` |
 
 Rate limit headers follow the standard `RateLimit-*` format. The Stripe webhook (`POST /api/online-giving/webhook`) is not subject to the general limit.
 
-The account limit also lets someone lock another person out of password sign-in for up to 24 hours, and do it again afterwards: it takes 500 wrong passwords, for example from 100 addresses at once. One address alone cannot do it, because the per-address limit stops it at about 480 a day. Single sign-on, if you have set it up, is not affected, and restarting the backend clears the counter.
+The account limit also lets someone lock another person out of password sign-in for up to 24 hours, and do it again afterwards. It takes 500 wrong passwords: one address cannot do it (the per-address limit stops it at 480 a day), two can in about 12 hours (a home with both IPv4 and IPv6 counts as two), and 100 at once can do it immediately. Resetting the password does not unlock it. Single sign-on, if you have set it up, is not affected, and restarting the backend clears the counter. When a locked account is first refused, the audit log records it.
+
+The reset limit is counted per address, so everyone on one network, such as a church's Wi-Fi, shares it.
 
 #### Behind a reverse proxy: `TRUST_PROXY`
 

@@ -372,8 +372,11 @@ These rate limiters from `backend/src/middleware/rateLimiter.ts` are in use:
 |---------|-----------|--------|-------------|-------------------|
 | `loginRateLimiter` | `POST /api/auth/login`, per address | 15 min | 5 | No |
 | `accountLoginRateLimiter` | `POST /api/auth/login`, per email, all addresses | 24 hours | 500 | No, only `401` counts |
+| `ssoRateLimiter` | `GET /api/auth/sso/start` and `/callback`, per address | 15 min | 5 | No |
 | `apiRateLimiter` | All `/api/*` routes except the Stripe webhook | 1 min | 100 | Yes |
-| `passwordResetRateLimiter` | `POST /api/auth/forgot-password`, per address | 1 hour | 3 | Yes |
+| `passwordResetRateLimiter` | `POST /api/auth/forgot-password`, per address | 1 hour | 10 | Yes |
+
+The reset limit is counted per address, so everyone on one network, such as a church's Wi-Fi, shares it.
 
 `express-rate-limit` sets `standardHeaders: true` and `legacyHeaders: false`, so responses include these (the account limit sends none):
 
@@ -390,7 +393,7 @@ RateLimit-Reset: 900
 ```
 
 ```json
-{ "error": "Too many failed sign-ins for this email address. Try again in 24 hours, or use single sign-on if your church offers it." }
+{ "error": "Too many failed sign-ins for this email address. Try again later (it can take up to 24 hours), or use single sign-on if your church offers it. Resetting the password does not unlock it." }
 ```
 
 ```json
@@ -398,7 +401,7 @@ RateLimit-Reset: 900
 ```
 
 ```json
-{ "error": "Too many password reset requests. Please try again later." }
+{ "error": "Too many password reset requests from this network. Please try again in an hour." }
 ```
 
 ### Client action
