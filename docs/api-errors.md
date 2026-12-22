@@ -366,22 +366,24 @@ This status code is not currently used in the codebase. Business logic rejection
 
 ### When it fires
 
-Five rate limiters are configured in `backend/src/middleware/rateLimiter.ts`:
+These rate limiters from `backend/src/middleware/rateLimiter.ts` are in use:
 
 | Limiter | Applied To | Window | Max Requests | Counts Successful? |
 |---------|-----------|--------|-------------|-------------------|
-| `loginRateLimiter` | `POST /api/auth/login` | 15 min | 5 | No |
-| `authRateLimiter` | Other auth routes | 15 min | 10 | Yes |
+| `loginRateLimiter` | `POST /api/auth/login`, per address | 15 min | 5 | No |
+| `accountLoginRateLimiter` | `POST /api/auth/login`, per email, all addresses | 24 hours | 500 | No, only `401` counts |
+| `ssoRateLimiter` | `GET /api/auth/sso/start` and `/callback`, per address | 15 min | 5 | No |
 | `apiRateLimiter` | All `/api/*` routes except the Stripe webhook | 1 min | 100 | Yes |
-| `bulkOperationRateLimiter` | Import/export routes | 1 hour | 10 | Yes |
-| `passwordResetRateLimiter` | Password reset routes | 1 hour | 3 | Yes |
+| `passwordResetRateLimiter` | `POST /api/auth/forgot-password`, per address | 1 hour | 10 | Yes |
 
-`express-rate-limit` sets `standardHeaders: true` and `legacyHeaders: false`, so responses include:
+The reset limit is counted per address, so everyone on one network, such as a church's Wi-Fi, shares it.
+
+`express-rate-limit` sets `standardHeaders: true` and `legacyHeaders: false`, so responses include these (the account limit sends none):
 
 ```
 RateLimit-Limit: 5
 RateLimit-Remaining: 0
-RateLimit-Reset: 1748646000
+RateLimit-Reset: 900
 ```
 
 ### Response shapes
@@ -391,7 +393,7 @@ RateLimit-Reset: 1748646000
 ```
 
 ```json
-{ "error": "Too many authentication attempts. Please try again later." }
+{ "error": "Too many failed sign-ins for this email address. Try again later (it can take up to 24 hours), or use single sign-on if your church offers it. Resetting the password does not unlock it." }
 ```
 
 ```json
@@ -399,16 +401,12 @@ RateLimit-Reset: 1748646000
 ```
 
 ```json
-{ "error": "Too many bulk operations. Please try again later." }
-```
-
-```json
-{ "error": "Too many password reset requests. Please try again later." }
+{ "error": "Too many password reset requests from this network. Please try again in an hour." }
 ```
 
 ### Client action
 
-Read the `RateLimit-Reset` header (Unix timestamp) and display a countdown. Disable the submit button until the reset time passes.
+Show the `error` message. Where there is a `RateLimit-Reset` header, it is the number of seconds until the limit resets.
 
 ---
 

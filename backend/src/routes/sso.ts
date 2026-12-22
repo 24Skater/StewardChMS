@@ -28,7 +28,7 @@ import prisma from '../lib/prisma.js'
 import { signToken, COOKIE_OPTIONS, COOKIE_NAME } from '../lib/auth.js'
 import { createAuditLog } from '../lib/audit.js'
 import { ssoConfig, decideSsoSignIn, type SsoProfileClaims } from '../lib/sso.js'
-import { loginRateLimiter } from '../middleware/rateLimiter.js'
+import { ssoRateLimiter } from '../middleware/rateLimiter.js'
 
 const router = Router()
 
@@ -110,7 +110,7 @@ function clearHandoffCookies(res: Response): void {
 // ============================================
 // GET /api/auth/sso/start
 // ============================================
-router.get('/start', loginRateLimiter, async (req: Request, res: Response) => {
+router.get('/start', ssoRateLimiter, async (req: Request, res: Response) => {
   const configuration = providerConfiguration()
   if (!configuration) {
     // 404 rather than 501: with no identity provider configured, this route
@@ -155,7 +155,7 @@ router.get('/start', loginRateLimiter, async (req: Request, res: Response) => {
 // ============================================
 // GET /api/auth/sso/callback
 // ============================================
-router.get('/callback', loginRateLimiter, async (req: Request, res: Response) => {
+router.get('/callback', ssoRateLimiter, async (req: Request, res: Response) => {
   const configuration = providerConfiguration()
   if (!configuration) {
     res.status(404).json({ error: 'Single sign-on is not configured' })

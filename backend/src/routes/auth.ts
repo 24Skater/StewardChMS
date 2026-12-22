@@ -4,7 +4,11 @@ import crypto from 'crypto'
 import prisma from '../lib/prisma.js'
 import { hashPassword, verifyPassword, signToken, invalidateToken, COOKIE_OPTIONS, COOKIE_NAME } from '../lib/auth.js'
 import { requireAuth } from '../middleware/auth.js'
-import { loginRateLimiter } from '../middleware/rateLimiter.js'
+import {
+  accountLoginRateLimiter,
+  loginRateLimiter,
+  passwordResetRateLimiter,
+} from '../middleware/rateLimiter.js'
 import { validatePassword } from '../lib/security.js'
 import { createAuditLog } from '../lib/audit.js'
 import { EmailStubProvider } from '../providers/messaging/email-stub.js'
@@ -52,7 +56,7 @@ router.get('/methods', (_req: Request, res: Response) => {
 // ============================================
 // POST /api/auth/login
 // ============================================
-router.post('/login', loginRateLimiter, async (req: Request, res: Response) => {
+router.post('/login', loginRateLimiter, accountLoginRateLimiter, async (req: Request, res: Response) => {
   try {
     // Email and password, unless somebody deliberately turned it off. The
     // check lives here rather than at the route definition so the answer
@@ -432,7 +436,7 @@ const forgotPasswordSchema = z.object({
   email: z.string().email('Invalid email address'),
 })
 
-router.post('/forgot-password', loginRateLimiter, async (req: Request, res: Response) => {
+router.post('/forgot-password', passwordResetRateLimiter, async (req: Request, res: Response) => {
   try {
     const parseResult = forgotPasswordSchema.safeParse(req.body)
     if (!parseResult.success) {

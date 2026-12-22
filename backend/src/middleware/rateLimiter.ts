@@ -1,4 +1,6 @@
-import rateLimit from 'express-rate-limit'
+import crypto from 'node:crypto'
+import rateLimit, { type AugmentedRequest } from 'express-rate-limit'
+import { createAuditLog } from '../lib/audit.js'
 
 /**
  * Rate limiter for authentication endpoints.
@@ -19,15 +21,60 @@ export const authRateLimiter = rateLimit({
  * Rate limiter for login specifically.
  * Even more restrictive.
  */
-export const loginRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // 5 login attempts per window
+const signInLimiter = () =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 5, // 5 login attempts per window
+    message: {
+      error: 'Too many login attempts. Please try again in 15 minutes.',
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true, // Don't count successful logins
+  })
+
+export const loginRateLimiter = signInLimiter()
+// Its own counter: whoever is refused for passwords is told to use single sign-on.
+export const ssoRateLimiter = signInLimiter()
+
+// When each locked key's window ends, so it is written to the audit log once.
+const auditedLocks = new Map<string, number>()
+
+/**
+ * Failed sign-ins for one account, from all addresses together. Counted in
+ * memory, per process: a restart clears it.
+ */
+export const accountLoginRateLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000, // 24 hours
+  // One address can fail 480 times a day, so it cannot lock an account alone.
+  // Two can, in about 12 hours.
+  max: 500,
+  // Exactly as sent, because that is how login looks the account up. Hashed so
+  // a huge address cannot make a huge key.
+  keyGenerator: (req) => crypto.createHash('sha256').update(req.body.email).digest('hex'),
+  skip: (req) => typeof req.body?.email !== 'string',
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 401,
   message: {
-    error: 'Too many login attempts. Please try again in 15 minutes.',
+    error:
+      'Too many failed sign-ins for this email address. Try again later (it can take up to 24 hours), or use single sign-on if your church offers it. Resetting the password does not unlock it.',
   },
-  standardHeaders: true,
+  handler: async (req, res, _next, options) => {
+    const { key, resetTime } = (req as AugmentedRequest).rateLimit
+    const windowEnd = resetTime?.getTime() ?? 0
+    if (auditedLocks.get(key) !== windowEnd) {
+      auditedLocks.set(key, windowEnd)
+      await createAuditLog({
+        action: 'LOGIN_FAILED',
+        entityType: 'User',
+        metadata: { email: req.body.email, reason: 'Too many failed sign-ins' },
+      })
+    }
+    res.status(options.statusCode).json(options.message)
+  },
+  // Its headers would tell anyone how often others have failed on an address.
+  standardHeaders: false,
   legacyHeaders: false,
-  skipSuccessfulRequests: true, // Don't count successful logins
 })
 
 /**
@@ -66,9 +113,9 @@ export const bulkOperationRateLimiter = rateLimit({
  */
 export const passwordResetRateLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 3, // 3 reset requests per hour
+  max: 10, // 10 per hour: a church often shares one address
   message: {
-    error: 'Too many password reset requests. Please try again later.',
+    error: 'Too many password reset requests from this network. Please try again in an hour.',
   },
   standardHeaders: true,
   legacyHeaders: false,
