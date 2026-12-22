@@ -62,6 +62,21 @@ export function validateEnvironment(): void {
   }
 }
 
+/**
+ * How many reverse proxies stand in front of this app; 0 or unset is none.
+ * Only a count: trusting every hop would let a caller choose its own address
+ * and so walk past the rate limits.
+ */
+export function trustProxyHops(raw: string | undefined): number {
+  const value = raw?.trim() || '0'
+  if (!/^\d+$/.test(value)) {
+    throw new Error(
+      `TRUST_PROXY must be a whole number of reverse proxies (0, 1, 2...), got "${value}". Leave it unset if there is none.`
+    )
+  }
+  return Number(value)
+}
+
 // ============================================
 // Password Validation
 // ============================================

@@ -2,7 +2,7 @@ import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
-import { validateEnvironment } from './lib/security.js'
+import { validateEnvironment, trustProxyHops } from './lib/security.js'
 import { isAllowedOrigin } from './lib/platform-domain.js'
 import { apiRateLimiter } from './middleware/rateLimiter.js'
 import { resolveOrg } from './middleware/org.js'
@@ -55,6 +55,11 @@ import publicScheduleRouter from './routes/public-schedule.js'
 validateEnvironment()
 
 const app = express()
+
+// Behind a proxy every visitor otherwise has the proxy's address, and they all
+// share one rate limit.
+const proxyHops = trustProxyHops(process.env.TRUST_PROXY)
+if (proxyHops > 0) app.set('trust proxy', proxyHops)
 
 // Security middleware
 app.use(helmet())

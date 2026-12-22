@@ -37,6 +37,10 @@ export const loginRateLimiter = rateLimit({
 export const apiRateLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
   max: 100, // 100 requests per minute
+  // Stripe delivers in bursts from its own addresses and the signature check
+  // guards this route. An exact match: look-alike paths stay limited.
+  skip: (req) =>
+    req.method === 'POST' && req.originalUrl.split('?')[0] === '/api/online-giving/webhook',
   message: {
     error: 'Too many requests. Please slow down.',
   },

@@ -59,8 +59,14 @@ services:
       AUTH0_CLIENT_SECRET: ${AUTH0_CLIENT_SECRET:-}
       AUTH0_BUTTON_LABEL: ${AUTH0_BUTTON_LABEL:-}
       ALLOW_LOCAL_PASSWORD_LOGIN: ${ALLOW_LOCAL_PASSWORD_LOGIN:-}
+      # nginx (the frontend service) is the one proxy in front of this app, so
+      # each visitor gets their own rate limit. Set 2 if another proxy stands
+      # in front of that nginx.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    # This machine only: a caller who reaches the backend without nginx can
+    # claim any address.
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/api/health"]
       interval: 30s

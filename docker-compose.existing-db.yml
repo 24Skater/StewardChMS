@@ -33,8 +33,14 @@ services:
       JWT_SECRET: ${JWT_SECRET:-a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      # nginx (the frontend service) is the one proxy in front of this app, so
+      # each visitor gets their own rate limit. Set 2 if another proxy stands
+      # in front of that nginx.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    # This machine only: a caller who reaches the backend without nginx can
+    # claim any address.
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     networks:
       - stewardchms-network
     healthcheck:
