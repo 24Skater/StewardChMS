@@ -402,9 +402,9 @@ accounting, expenses and purchase orders and invoices, the reporting suite, the
 sales module, audit logging on every mutation, and multi-tenancy with
 cross-tenant writes refused.
 
-**Stubs, not integrations.** `email-stub.ts` and `sms-stub.ts` log to the
-console. The communications module is complete up to the point of handing a
-message to a provider — plug in SendGrid or Twilio there.
+**Email needs setting up.** Messages go out through your own SMTP server or
+SendGrid; see [the deployment guide](docs/deployment.md#email). There is no text
+message service.
 
 **Not yet proven:** no live Stripe test-mode checkout has been run against this
 app.

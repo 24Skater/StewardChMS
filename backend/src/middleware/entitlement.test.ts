@@ -15,6 +15,15 @@ import { EntitlementError, resetPlatformClient } from '../lib/platform/entitleme
 import type { PlatformClient } from '../lib/platform/client.js'
 import type { EntitlementState } from '../lib/platform/entitlement-state.js'
 
+// A mail server that accepts everything.
+vi.mock('nodemailer', () => ({
+  default: { createTransport: () => ({ sendMail: async () => ({}), close: () => {} }) },
+}))
+
+// Reset links need a mail account; nothing leaves this process.
+process.env.EMAIL_SERVER_HOST = 'mail.example.net'
+process.env.EMAIL_FROM = 'no-reply@example.net'
+
 const A = { orgId: '00000000-0000-0000-0000-0000000000e1', slug: 'ent-a' }
 const B = { orgId: '00000000-0000-0000-0000-0000000000e2', slug: 'ent-b' }
 const NEW_ORG = '00000000-0000-0000-0000-0000000000e3'

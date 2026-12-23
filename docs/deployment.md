@@ -5,12 +5,13 @@
 1. [Local Development Setup](#local-development-setup)
 2. [Docker Compose Deployment](#docker-compose-deployment)
 3. [Production Checklist](#production-checklist)
-4. [Stripe Integration](#stripe-integration)
-5. [Environment Variables Reference](#environment-variables-reference)
-6. [Health Check](#health-check)
-7. [Database Maintenance](#database-maintenance)
-8. [Security Hardening](#security-hardening)
-9. [CI/CD Integration](#cicd-integration)
+4. [Email](#email)
+5. [Stripe Integration](#stripe-integration)
+6. [Environment Variables Reference](#environment-variables-reference)
+7. [Health Check](#health-check)
+8. [Database Maintenance](#database-maintenance)
+9. [Security Hardening](#security-hardening)
+10. [CI/CD Integration](#cicd-integration)
 
 ---
 
@@ -191,6 +192,15 @@ docker compose --env-file docker.env up -d --build
 
 ### Upgrading
 
+**Email is now really sent.** Earlier versions only wrote messages to the server log.
+
+- Password reset links, scheduling notices and messages to members now go out through your mail server. Check the settings in **Admin Settings > Email** and press **Send a test email to me** before you rely on it. With nothing set up, the app now says so and records nothing as sent.
+- Reset links are no longer written to the log. If you copied them from there, set up email.
+- Links in emails start with `CORS_ORIGIN`. Set it to the address people actually open.
+- Text messages are turned off. There never was a text message service behind them; old records stay readable.
+- Setup steps 2 to 4 now need an administrator sign-in. Before, anyone who could reach the server could change them, **including the mail server**. Open **Admin Settings > Email** and check that the server listed is yours.
+- Messages sent before this upgrade show "sent" but never left the server.
+
 Two things changed in the bundled compose files, and one of them can break an existing setup:
 
 - **Port 3001 is reachable from the server itself only.** A proxy or uptime monitor that used `http://your-server:3001` from another machine or container must use port 80. Do not publish 3001 again in an override file: callers who skip nginx could then dodge the sign-in limits.
@@ -330,10 +340,9 @@ server {
 - [ ] **Configure Stripe keys for production** — enter live keys (`sk_live_...` / `pk_live_...`) in the admin Settings UI. Use test keys (`sk_test_...` / `pk_test_...`) in non-production environments.
 - [ ] **Set `STRIPE_WEBHOOK_SECRET`** — register the webhook endpoint in the Stripe Dashboard and add the signing secret to your environment.
 
-### Messaging Providers
+### Email
 
-- [ ] **Replace the email stub** — `EmailStubProvider` only logs emails to the console. Configure a real provider in the setup wizard (SMTP or SendGrid) or implement the `MessageProvider` interface in `backend/src/providers/messaging/` for other providers.
-- [ ] **Replace the SMS stub** — `SmsStubProvider` only logs SMS to the console. Implement a real SMS provider such as Twilio or Vonage using the same `MessageProvider` interface.
+- [ ] **Set up email** and send yourself a test from **Admin Settings > Email**. Without it nobody can reset a password. See [Email](#email).
 
 ### Database
 
@@ -343,6 +352,33 @@ server {
 
 - [ ] **Configure uptime monitoring** — poll `GET /api/health` every 1–5 minutes and alert on non-200 responses. See [Health Check](#health-check).
 - [ ] **Set up log aggregation** — configure Docker logging drivers or pipe `docker compose logs` to a centralized log service.
+
+---
+
+## Email
+
+The app sends plain-text email through one SMTP server. There are two places to configure it:
+
+1. **The environment** (`EMAIL_SERVER_HOST` and `EMAIL_FROM`). When the host is set, this account is used for everything and the saved settings below choose only the sender name and reply-to.
+2. **Admin Settings > Email** (or step 4 of the setup wizard), when the environment has no host. Choose SMTP, or SendGrid with an API key, and give a From Email that your mail provider allows you to send from.
+
+With neither, sending fails with "Email is not set up" and the password reset page says that this site cannot send email.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `EMAIL_SERVER_HOST` | none | SMTP server. Setting it switches to the environment account. |
+| `EMAIL_SERVER_PORT` | `587` | `465` uses TLS from the start; other ports use STARTTLS when offered. |
+| `EMAIL_SERVER_USER` | none | Leave unset for a relay that needs no sign-in. |
+| `EMAIL_SERVER_PASSWORD` | none | |
+| `EMAIL_FROM` | none | Required with the host. An address, or `Name <address>`. |
+
+With the environment account, each message is sent as **the church's From Name** (or its church name) at the `EMAIL_FROM` address, and **replies go to the church's From Email** if it has one.
+
+**Hosted installs** (with `PLATFORM_ROOT_DOMAIN` set) must use the environment account: a church's saved mail server is never connected to. Links in emails use the church's own address, `https://{slug}-stewardchms.app.<root>`. Self-hosted installs use `CORS_ORIGIN`. The address is never taken from the request.
+
+The SMTP password and SendGrid key saved in Admin Settings are stored unencrypted in the database. Protect database access and backups.
+
+To try it without sending anything, run a local mail catcher such as Mailpit and point `EMAIL_SERVER_HOST` at it. With `NODE_ENV=development` and no email set up, messages are printed to the server log instead; this never happens in production.
 
 ---
 
@@ -433,6 +469,7 @@ stripe trigger payment_intent.succeeded
 | `ADMIN_EMAIL` | No | `admin@stewardchms.local` | Email for the seeded admin account | `admin@your-church.com` |
 | `ADMIN_PASSWORD` | No | `admin123` | Password for the seeded admin account. **Must be changed before production.** | Strong 12+ char password |
 | `ADMIN_NAME` | No | `System Administrator` | Display name for the seeded admin | `John Smith` |
+| `EMAIL_SERVER_HOST`, `EMAIL_FROM` and others | No | — | See [Email](#email). | `smtp.example.com` |
 | `STRIPE_WEBHOOK_SECRET` | No | — | Stripe webhook signing secret. Required to process Stripe webhook events. | `whsec_abc123...` |
 
 ### Docker Compose (`docker.env`)

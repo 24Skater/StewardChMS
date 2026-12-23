@@ -86,6 +86,8 @@ All settings routes require `admin.access` permission.
 | GET | `/api/settings/:category` | Get settings for a single category |
 | PUT | `/api/settings/:category/:key` | Update a single setting |
 | PUT | `/api/settings` | Batch update multiple settings |
+| GET | `/api/settings/email/status` | Where the mail account comes from |
+| POST | `/api/settings/email/test` | Email a test to the signed-in administrator |
 | GET | `/api/settings/public/branding` | Get branding settings (no auth required) |
 
 Sensitive keys (`smtp_password`, `sendgrid_api_key`, `jwt_secret`) are

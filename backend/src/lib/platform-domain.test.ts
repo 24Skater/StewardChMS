@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { extractTenantSlug, isAllowedOrigin, rootDomain, tenantHost } from './platform-domain.js'
+import { appBaseUrl, extractTenantSlug, isAllowedOrigin, rootDomain, tenantHost } from './platform-domain.js'
 
 const ROOT = 'PLATFORM_ROOT_DOMAIN'
 const CORS = 'CORS_ORIGIN'
@@ -97,5 +97,18 @@ describe('deciding which origins may call the API', () => {
     expect(isAllowedOrigin('https://grace-stewardtable.app.example.org')).toBe(false)
     expect(isAllowedOrigin('not a url')).toBe(false)
     expect(isAllowedOrigin(undefined)).toBe(false)
+  })
+})
+
+describe('the address used in emails', () => {
+  it('is CORS_ORIGIN on a self-hosted install, without a trailing slash', () => {
+    process.env[CORS] = 'https://church.example.org/, http://localhost:5173'
+    expect(appBaseUrl('default')).toBe('https://church.example.org')
+  })
+
+  it("is the church's own host on the platform, whatever CORS_ORIGIN says", () => {
+    process.env[ROOT] = 'example.org'
+    process.env[CORS] = 'https://other.example.net'
+    expect(appBaseUrl('grace')).toBe('https://grace-stewardchms.app.example.org')
   })
 })

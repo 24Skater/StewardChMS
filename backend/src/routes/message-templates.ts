@@ -4,6 +4,7 @@ import prisma from '../lib/prisma.js'
 import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
+import { SMS_UNAVAILABLE } from '../lib/mail.js'
 
 // Type alias for Prisma enum
 type MessageChannel = 'email' | 'sms'
@@ -69,6 +70,11 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
     }
 
     const data = parseResult.data
+
+    if (data.channel === 'sms') {
+      res.status(400).json({ error: SMS_UNAVAILABLE })
+      return
+    }
 
     const template = await prisma.messageTemplate.create({
       data: {
@@ -184,6 +190,12 @@ router.put('/:id', requireAuth, requirePermission('communications.send'), async 
     }
 
     const data = parseResult.data
+
+    // Existing text message templates stay editable; nothing becomes one.
+    if (data.channel === 'sms' && existing.channel !== 'sms') {
+      res.status(400).json({ error: SMS_UNAVAILABLE })
+      return
+    }
 
     const template = await prisma.messageTemplate.update({
       where: { id },

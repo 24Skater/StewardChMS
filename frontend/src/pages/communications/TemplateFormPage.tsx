@@ -120,9 +120,12 @@ export default function TemplateFormPage() {
             </SelectTrigger>
             <SelectContent className="bg-[var(--st-surface)] border-[var(--st-border)]">
               <SelectItem value="email" className="text-[var(--st-fg)]">Email</SelectItem>
-              <SelectItem value="sms" className="text-[var(--st-fg)]">SMS</SelectItem>
+              <SelectItem value="sms" disabled className="text-[var(--st-fg)]">SMS (not available)</SelectItem>
             </SelectContent>
           </Select>
+          <p className="text-sm text-[var(--st-muted)]">
+            Text messages are not available because this app has no text message service. Use email instead.
+          </p>
           {errors.channel && (
             <p className="text-sm text-[var(--st-color-danger)]">{errors.channel.message}</p>
           )}

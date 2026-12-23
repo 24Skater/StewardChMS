@@ -3,7 +3,7 @@ import { z } from 'zod'
 import prisma from '../lib/prisma.js'
 import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
-import { getProviderForChannel } from '../providers/messaging/index.js'
+import { EMAIL_NOT_SET_UP, SMS_UNAVAILABLE, canSendEmail, createMailRun } from '../lib/mail.js'
 import { createAuditLog } from '../lib/audit.js'
 
 // Transaction client type for Prisma $transaction callbacks
@@ -92,92 +92,64 @@ function substituteVariables(
 }
 
 // ============================================
-// Helper: Process message delivery (async simulation)
+// Helper: Email the recipients, after the response has gone
 // ============================================
 
-async function processMessageDelivery(
-  messageId: string,
-  channel: MessageChannel,
-  subject: string | null,
-  body: string
-) {
-  const recipients = await prisma.messageRecipient.findMany({
+type Recipient = Awaited<ReturnType<typeof pendingRecipients>>[number]
+
+function pendingRecipients(messageId: string) {
+  return prisma.messageRecipient.findMany({
     where: { messageId, deliveryStatus: 'pending' },
     include: { member: true },
   })
+}
 
-  const provider = getProviderForChannel(channel)
-
-  for (const recipient of recipients) {
-    try {
-      let contactInfo: string | null = null
-      let personalizedBody = body
-
-      if (recipient.member) {
-        // Check opt-in preference
-        const optIn = await prisma.optInPreference.findUnique({
-          where: {
-            memberId_channel: {
-              memberId: recipient.member.id,
-              channel,
-            },
-          },
-        })
-
-        // Default to opted in if no preference exists
-        if (optIn && !optIn.isOptedIn) {
-          await prisma.messageRecipient.update({
-            where: { id: recipient.id },
-            data: {
-              deliveryStatus: 'failed',
-              errorMessage: 'Member opted out of this channel',
-            },
-          })
-          continue
-        }
-
-        contactInfo = channel === 'email' ? recipient.member.email : recipient.member.phone
-        personalizedBody = substituteVariables(body, recipient.member)
-      } else if (recipient.guestContact) {
-        const guest = recipient.guestContact as { name?: string; email?: string; phone?: string }
-        contactInfo = channel === 'email' ? guest.email || null : guest.phone || null
-        if (guest.name) {
-          personalizedBody = body.replace(/\{\{firstName\}\}/gi, guest.name)
-        }
-      }
-
-      if (!contactInfo) {
-        await prisma.messageRecipient.update({
-          where: { id: recipient.id },
-          data: {
-            deliveryStatus: 'failed',
-            errorMessage: `No ${channel} contact info available`,
-          },
-        })
-        continue
-      }
-
-      // Send via provider
-      const result = await provider.send(contactInfo, subject, personalizedBody)
-
-      await prisma.messageRecipient.update({
-        where: { id: recipient.id },
-        data: {
-          deliveryStatus: result.success ? 'sent' : 'failed',
-          deliveredAt: result.success ? new Date() : null,
-          errorMessage: result.error || null,
-        },
-      })
-    } catch (error) {
-      console.error(`Error sending to recipient ${recipient.id}:`, error)
-      await prisma.messageRecipient.update({
-        where: { id: recipient.id },
-        data: {
-          deliveryStatus: 'failed',
-          errorMessage: error instanceof Error ? error.message : 'Unknown error',
-        },
-      })
+/** The address and text for one recipient, or why they get nothing. */
+async function prepare(recipient: Recipient, body: string): Promise<{ to: string; text: string } | { error: string }> {
+  const { member } = recipient
+  if (member) {
+    // Default to opted in if no preference exists
+    const optIn = await prisma.optInPreference.findUnique({
+      where: { memberId_channel: { memberId: member.id, channel: 'email' } },
+    })
+    if (optIn && !optIn.isOptedIn) return { error: 'Member opted out of this channel' }
+    if (member.email) return { to: member.email, text: substituteVariables(body, member) }
+  } else {
+    const guest = recipient.guestContact as { name?: string; email?: string } | null
+    if (guest?.email) {
+      return { to: guest.email, text: guest.name ? body.replace(/\{\{firstName\}\}/gi, guest.name) : body }
     }
+  }
+  return { error: 'No email contact info available' }
+}
+
+async function processMessageDelivery(messageId: string, subject: string | null, body: string) {
+  // In the background, so no time limit: only a failing server stops the run.
+  const send = createMailRun(Infinity)
+
+  for (const recipient of await pendingRecipients(messageId)) {
+    let error: string | null
+    try {
+      const prepared = await prepare(recipient, body)
+      if ('error' in prepared) {
+        error = prepared.error
+      } else {
+        const result = await send({ ...prepared, subject: subject || 'A message from your church' })
+        error = result.sent ? null : result.error
+      }
+    } catch (caught) {
+      console.error(`Error sending to recipient ${recipient.id}:`, caught)
+      error = 'Something went wrong while sending.'
+    }
+
+    await prisma.messageRecipient.update({
+      where: { id: recipient.id },
+      data: {
+        deliveryStatus: error ? 'failed' : 'sent',
+        deliveredAt: error ? null : new Date(),
+        errorMessage: error,
+      },
+    })
   }
 }
 
@@ -199,6 +171,15 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
     const { channel, subject, body, target } = parseResult.data
     const userId = req.user!.userId
 
+    if (channel === 'sms') {
+      res.status(400).json({ error: SMS_UNAVAILABLE })
+      return
+    }
+    if (!(await canSendEmail())) {
+      res.status(503).json({ error: EMAIL_NOT_SET_UP })
+      return
+    }
+
     // Build member query based on target
     let memberWhere: { id?: { in: string[] }; status?: MemberStatus } = {}
 
@@ -214,14 +195,11 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
     // Get members based on target
     const members = await prisma.member.findMany({
       where: memberWhere,
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true },
+      select: { id: true, email: true },
     })
 
     // Filter members based on contact info availability
-    const validMembers = members.filter((m: { id: string; firstName: string; lastName: string; email: string | null; phone: string | null }) => {
-      if (channel === 'email') return !!m.email
-      return !!m.phone
-    })
+    const validMembers = members.filter((m: { email: string | null }) => !!m.email)
 
     if (validMembers.length === 0) {
       res.status(400).json({
@@ -269,9 +247,9 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
       },
     })
 
-    // Process delivery asynchronously (simulate background job)
+    // Process delivery asynchronously
     // Don't await - let it run in background
-    processMessageDelivery(message.id, message.channel, message.subject, message.body)
+    processMessageDelivery(message.id, message.subject, message.body)
       .catch(err => console.error('Message delivery error:', err))
 
     // Return immediate response

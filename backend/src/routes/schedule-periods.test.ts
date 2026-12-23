@@ -1,9 +1,14 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { vi, describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { TEST_ORG_ID } from '../testing/org.js'
 import request from 'supertest'
 import app from '../app.js'
 import prisma from '../lib/prisma.js'
 import { signToken } from '../lib/auth.js'
+
+// A mail server that accepts everything.
+vi.mock('nodemailer', () => ({
+  default: { createTransport: () => ({ sendMail: async () => ({}), close: () => {} }) },
+}))
 
 // ============================================
 // DB availability guard
@@ -284,6 +289,8 @@ describe('Schedule Periods API', () => {
         .send({ memberId: member.id })
 
       // Publish the period
+      process.env.EMAIL_SERVER_HOST = 'mail.example.net'
+      process.env.EMAIL_FROM = 'no-reply@example.net'
       const pubRes = await request(app)
         .post(`/api/ministry-calendars/${calId}/periods/${periodId}/publish`)
         .set('Authorization', `Bearer ${manageToken}`)
@@ -295,8 +302,41 @@ describe('Schedule Periods API', () => {
         where: { slot: { periodId } },
       })
       expect(assignment?.notifiedAt).not.toBeNull()
+      expect(pubRes.body.data.notifications).toEqual({ sent: 1, notSent: 0, reason: null })
+      delete process.env.EMAIL_SERVER_HOST
+      delete process.env.EMAIL_FROM
 
       // Cleanup member
+      await prisma.member.delete({ where: { id: member.id } })
+    })
+
+    it.skipIf(!isDbAvailable)('does not record anyone as notified when email is not set up', async () => {
+      const calId = await createCalendar(testMinistryId, 0)
+      const periodId = (await createDraftPeriod(calId, 2042, 1)).body.data.id
+      const member = await prisma.member.create({
+        data: { orgId: TEST_ORG_ID, firstName: 'Unsent', lastName: 'Test', email: `unsent-${Date.now()}@test.example.com`, status: 'active' },
+      })
+      const slotId = (
+        await request(app)
+          .post('/api/schedule-slots')
+          .set('Authorization', `Bearer ${manageToken}`)
+          .send({ periodId, slotDate: '2042-01-05T10:00:00.000Z' })
+      ).body.data.id
+      await request(app)
+        .post(`/api/schedule-slots/${slotId}/assign`)
+        .set('Authorization', `Bearer ${manageToken}`)
+        .send({ memberId: member.id })
+
+      const res = await request(app)
+        .post(`/api/ministry-calendars/${calId}/periods/${periodId}/publish`)
+        .set('Authorization', `Bearer ${manageToken}`)
+
+      expect(res.body.data.status).toBe('published')
+      expect(res.body.data.notifications).toMatchObject({ sent: 0, notSent: 1 })
+      expect(res.body.data.notifications.reason).toContain('not set up')
+      const assignment = await prisma.slotAssignment.findFirst({ where: { slot: { periodId } } })
+      expect(assignment?.notifiedAt).toBeNull()
+
       await prisma.member.delete({ where: { id: member.id } })
     })
 

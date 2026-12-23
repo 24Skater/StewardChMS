@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSettings, useBulkUpdateSettings } from '@/hooks/useSettings'
+import EmailTestPanel from './EmailTestPanel'
 
 // Schemas
 const churchSettingsSchema = z.object({
@@ -485,6 +486,7 @@ function AdminSettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <EmailTestPanel />
               <form onSubmit={emailForm.handleSubmit(handleEmailSave)} className="space-y-4">
                 <div>
                   <Label htmlFor="provider" className="text-[var(--st-mutedFg)]">Email Provider</Label>
@@ -568,29 +570,28 @@ function AdminSettingsPage() {
                   </div>
                 )}
 
-                {emailProvider !== 'none' && (
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="from_email" className="text-[var(--st-mutedFg)]">From Email</Label>
-                      <Input
-                        {...emailForm.register('from_email')}
-                        id="from_email"
-                        type="email"
-                        className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
-                        placeholder="noreply@yourchurch.org"
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="from_name" className="text-[var(--st-mutedFg)]">From Name</Label>
-                      <Input
-                        {...emailForm.register('from_name')}
-                        id="from_name"
-                        className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
-                        placeholder="Your Church Name"
-                      />
-                    </div>
+                {/* Shown for "None" too: an install-wide mail account uses them */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="from_email" className="text-[var(--st-mutedFg)]">From Email</Label>
+                    <Input
+                      {...emailForm.register('from_email')}
+                      id="from_email"
+                      type="email"
+                      className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
+                      placeholder="noreply@yourchurch.org"
+                    />
                   </div>
-                )}
+                  <div>
+                    <Label htmlFor="from_name" className="text-[var(--st-mutedFg)]">From Name</Label>
+                    <Input
+                      {...emailForm.register('from_name')}
+                      id="from_name"
+                      className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
+                      placeholder="Your Church Name"
+                    />
+                  </div>
+                </div>
 
                 <Button
                   type="submit"

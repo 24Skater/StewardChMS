@@ -1,0 +1,165 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+const sendMail = vi.fn()
+const createTransport = vi.fn((_options: unknown) => ({ sendMail, close: vi.fn() }))
+vi.mock('nodemailer', () => ({ default: { createTransport: (o: unknown) => createTransport(o) } }))
+
+let rows: { category: string; key: string; value: unknown }[] = []
+vi.mock('./prisma.js', () => ({ default: { setting: { findMany: vi.fn(async () => rows) } } }))
+
+const { EMAIL_NOT_SET_UP, createMailRun, emailSource, sendEmail } = await import('./mail.js')
+const { runInOrg } = await import('./org-context.js')
+
+const church = <T>(fn: () => Promise<T>) => runInOrg({ orgId: 'org-a', slug: 'grace' }, fn)
+const settings = (email: Record<string, unknown>, name = 'Grace Church') => [
+  ...Object.entries(email).map(([key, value]) => ({ category: 'email', key, value })),
+  { category: 'church', key: 'name', value: name },
+]
+const mail = { to: 'ann@example.org', subject: 'Hello', text: 'A private line' }
+const options = () => createTransport.mock.calls[0][0] as Record<string, unknown>
+const message = () => sendMail.mock.calls[0][0]
+
+const saved = { ...process.env }
+let log: ReturnType<typeof vi.spyOn>
+let errorLog: ReturnType<typeof vi.spyOn>
+
+beforeEach(() => {
+  for (const key of Object.keys(process.env)) if (key.startsWith('EMAIL_')) delete process.env[key]
+  delete process.env.PLATFORM_ROOT_DOMAIN
+  process.env.NODE_ENV = 'production'
+  rows = []
+  sendMail.mockReset().mockResolvedValue({})
+  createTransport.mockClear()
+  log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  process.env = { ...saved }
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+const logged = () => JSON.stringify([...log.mock.calls, ...errorLog.mock.calls])
+
+describe('which mail account is used', () => {
+  it('says email is not set up, and sends nothing', async () => {
+    const result = await church(() => sendEmail(mail))
+    expect(result).toMatchObject({ sent: false, error: EMAIL_NOT_SET_UP })
+    expect(createTransport).not.toHaveBeenCalled()
+    expect(await church(emailSource)).toBe('none')
+  })
+
+  it("uses the church's saved SMTP settings", async () => {
+    rows = settings({ provider: 'smtp', smtp_host: 'mail.example.org', smtp_port: 465, smtp_user: 'u', smtp_password: 'p', from_email: 'office@example.org', from_name: 'Grace Office' })
+    expect(await church(() => sendEmail(mail))).toEqual({ sent: true })
+    expect(options()).toMatchObject({ host: 'mail.example.org', port: 465, secure: true, auth: { user: 'u', pass: 'p' } })
+    expect(message().from).toEqual({ name: 'Grace Office', address: 'office@example.org' })
+    expect(await church(emailSource)).toBe('settings')
+  })
+
+  it('sends SendGrid through its SMTP server', async () => {
+    rows = settings({ provider: 'sendgrid', sendgrid_api_key: 'SG.key', from_email: 'office@example.org' })
+    await church(() => sendEmail(mail))
+    expect(options()).toMatchObject({ host: 'smtp.sendgrid.net', port: 587, secure: false, auth: { user: 'apikey', pass: 'SG.key' } })
+    expect(message().from).toEqual({ name: 'Grace Church', address: 'office@example.org' })
+  })
+
+  it("lets the environment win, with the church as sender name and its address as reply-to", async () => {
+    Object.assign(process.env, { EMAIL_SERVER_HOST: 'platform.example.net', EMAIL_SERVER_USER: 'platform', EMAIL_SERVER_PASSWORD: 'secret', EMAIL_FROM: 'Steward <no-reply@example.net>' })
+    rows = settings({ provider: 'smtp', smtp_host: 'church.example.org', from_email: 'office@example.org' })
+    await church(() => sendEmail(mail))
+    expect(options()).toMatchObject({ host: 'platform.example.net', port: 587 })
+    expect(message().from).toEqual({ name: 'Grace Church', address: 'no-reply@example.net' })
+    expect(message().replyTo).toBe('office@example.org')
+    expect(await church(emailSource)).toBe('environment')
+  })
+
+  it("never connects a hosted install to a server a church typed in", async () => {
+    process.env.PLATFORM_ROOT_DOMAIN = 'example.test'
+    rows = settings({ provider: 'smtp', smtp_host: '10.0.0.5', from_email: 'office@example.org' })
+    expect(await church(() => sendEmail(mail))).toMatchObject({ sent: false, error: EMAIL_NOT_SET_UP })
+    expect(createTransport).not.toHaveBeenCalled()
+  })
+})
+
+describe('what can be put into a message', () => {
+  beforeEach(() => {
+    Object.assign(process.env, { EMAIL_SERVER_HOST: 'mail.example.net', EMAIL_FROM: 'no-reply@example.net' })
+  })
+
+  it.each(['a@example.org, b@example.org', 'a@example.org\r\nBcc: b@example.org', 'Ann <a@example.org>', 'not-an-address'])(
+    'refuses the recipient %j',
+    async (to) => {
+      expect(await church(() => sendEmail({ ...mail, to }))).toMatchObject({ sent: false, serverDown: false })
+      expect(sendMail).not.toHaveBeenCalled()
+    }
+  )
+
+  it('keeps names and subjects on one line, and sends plain text only', async () => {
+    rows = settings({}, 'Grace\r\nBcc: x@example.org')
+    await church(() => sendEmail({ ...mail, subject: 'Hi\r\nBcc: x@example.org' }))
+    expect(message().subject).toBe('Hi Bcc: x@example.org')
+    expect(message().from.name).toBe('Grace Bcc: x@example.org')
+    expect(message().html).toBeUndefined()
+  })
+})
+
+describe('when the mail server fails', () => {
+  beforeEach(() => {
+    Object.assign(process.env, { EMAIL_SERVER_HOST: 'mail.example.net', EMAIL_FROM: 'no-reply@example.net' })
+  })
+
+  it.each([
+    ['EAUTH', true],
+    ['ECONNECTION', true],
+    ['EENVELOPE', false],
+  ])('reports %s without logging the address or the text', async (code, serverDown) => {
+    sendMail.mockRejectedValue(Object.assign(new Error(`failed for ${mail.to}`), { code }))
+    const result = await church(() => sendEmail(mail))
+    expect(result).toMatchObject({ sent: false, serverDown })
+    expect(JSON.stringify(result)).not.toContain(mail.to)
+    expect(logged()).toContain(code)
+    expect(logged()).not.toContain(mail.to)
+    expect(logged()).not.toContain(mail.text)
+  })
+
+  it('gives up on a send that never finishes', async () => {
+    vi.useFakeTimers()
+    sendMail.mockReturnValue(new Promise(() => {}))
+    const result = church(() => sendEmail(mail))
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await result).toMatchObject({ sent: false, serverDown: true })
+  })
+
+  it('stops trying after the server fails once', async () => {
+    sendMail.mockRejectedValue(Object.assign(new Error('down'), { code: 'ECONNECTION' }))
+    const send = createMailRun()
+    const results = await church(async () => [await send(mail), await send(mail)])
+    expect(sendMail).toHaveBeenCalledTimes(1)
+    expect(results[1]).toEqual(results[0])
+  })
+
+  it('stops when a run has used up its time', async () => {
+    vi.useFakeTimers()
+    const send = createMailRun(1000)
+    vi.advanceTimersByTime(1001)
+    expect(await church(() => send(mail))).toMatchObject({ sent: false })
+    expect(sendMail).not.toHaveBeenCalled()
+  })
+})
+
+describe('the development log', () => {
+  it('shows the message in development, and still does not call it sent', async () => {
+    process.env.NODE_ENV = 'development'
+    expect(await church(() => sendEmail(mail))).toMatchObject({ sent: false })
+    expect(logged()).toContain(mail.text)
+  })
+
+  it.each(['production', ''])('writes no message when NODE_ENV is %j', async (nodeEnv) => {
+    process.env.NODE_ENV = nodeEnv
+    await church(() => sendEmail(mail))
+    expect(logged()).not.toContain(mail.text)
+    expect(logged()).not.toContain(mail.to)
+  })
+})

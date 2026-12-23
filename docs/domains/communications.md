@@ -2,13 +2,14 @@
 
 ## Overview
 
-The Communication Center domain handles outbound email and SMS messaging to church members.
+The Communication Center domain handles outbound email to church members.
+There is no text message service: the API refuses `sms`, and older SMS records stay readable.
 It covers composing and dispatching messages, managing reusable templates, tracking per-recipient
 delivery status, and respecting per-member opt-in preferences for each channel.
 
 All message sending is asynchronous: the API creates the message record and recipient rows, then
-dispatches delivery in the background without blocking the HTTP response. The current implementation
-uses stub providers that log to the console. See Replacing the Stub Providers for production setup.
+dispatches delivery in the background without blocking the HTTP response. Mail goes out
+over SMTP; see [Email in the deployment guide](../deployment.md#email).
 
 ---
 
@@ -47,8 +48,8 @@ The `target` field is a discriminated union:
 | `memberIds` | `memberIds: string[]` | Specific members by ID |
 | `status` | `status: active | inactive | visitor` | All members of a given status |
 
-Only members with a valid contact address for the selected channel (email or phone) are included.
-If no valid recipients are found, the endpoint returns 400.
+Only members with an email address are included. The endpoint returns 400 for no recipients or for
+`"channel": "sms"`, and 503 when email is not set up.
 
 **GET /api/messages query params:**
 
@@ -112,7 +113,9 @@ Missing preferences default to opted-in (true). A PUT only needs to include chan
 4. An audit log entry is written immediately.
 5. The HTTP response is returned (201) with the Message record and recipient count.
 6. Delivery runs asynchronously (fire-and-forget promise) via `processMessageDelivery()`.
-7. For each pending recipient, the provider sends the message and the delivery status is updated.
+7. Each pending recipient is emailed in turn and the delivery status is updated. After a failure that would
+   repeat (server unreachable, sign-in refused), the rest are marked failed without another attempt.
+   There is no queue: if the server restarts during a send, the remaining recipients stay `pending`.
 
 **Variable substitution** is applied to the message body for each recipient:
 
@@ -133,7 +136,7 @@ Each MessageRecipient row tracks per-recipient status:
 | Status | Meaning |
 |---|---|
 | `pending` | Delivery not yet attempted |
-| `sent` | Provider accepted the message |
+| `sent` | The mail server accepted the message |
 | `failed` | Delivery failed; errorMessage field contains the reason |
 
 A member who has opted out of a channel is marked as failed with
@@ -172,35 +175,18 @@ To opt a member out, send:
 PUT /api/members/:id/opt-in
 ```
 ```json
-{ "sms": false }
+{ "email": false }
 ```
 
 ---
 
-## Replacing the Stub Providers
+## Sending
 
-The current providers are stubs that log to the console and simulate a 100ms delay.
-They are defined in:
+`backend/src/lib/mail.ts` is the only place email is sent. Messages are plain text. A send gives up after
+15 seconds. A recipient must be a single address, and names and subjects are kept on one line.
 
-- `backend/src/providers/messaging/email-stub.ts` -- EmailStubProvider
-- `backend/src/providers/messaging/sms-stub.ts` -- SmsStubProvider
-
-Both implement the `MessageProvider` interface:
-
-```typescript
-interface MessageProvider {
-  send(to: string, subject: string | null, body: string): Promise<SendResult>;
-}
-```
-
-To replace the email stub with SendGrid:
-
-1. Create `backend/src/providers/messaging/sendgrid.ts` implementing `MessageProvider`.
-2. In `backend/src/providers/messaging/index.ts`, update `getEmailProvider()` to check
-   `process.env.SENDGRID_API_KEY` and return a SendGridProvider instance when it is set.
-
-The same pattern applies for SMS (Twilio etc.): implement `MessageProvider` and update
-`getSmsProvider()` in index.ts.
+Schedule publishing and slot assignment record `notifiedAt` only for a delivered notice and tell the person
+who did it how many were not emailed. Reminders are sent after the period page has loaded.
 
 ---
 
@@ -220,6 +206,5 @@ The same pattern applies for SMS (Twilio etc.): implement `MessageProvider` and 
 | `backend/src/routes/messages.ts` | Message compose, list, recipients, stats |
 | `backend/src/routes/message-templates.ts` | Template CRUD |
 | `backend/src/routes/opt-in.ts` | Per-member per-channel opt-in read/update |
-| `backend/src/providers/messaging/email-stub.ts` | Stub email provider (console logger) |
-| `backend/src/providers/messaging/sms-stub.ts` | Stub SMS provider (console logger) |
-| `backend/src/providers/messaging/index.ts` | Provider factory and MessageProvider interface |
+| `backend/src/lib/mail.ts` | SMTP sending and configuration |
+| `backend/src/lib/schedule-mail.ts` | Serving notices and reminders |

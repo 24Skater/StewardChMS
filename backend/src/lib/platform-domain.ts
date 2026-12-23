@@ -50,6 +50,17 @@ export function tenantUrl(slug: string): string | null {
 }
 
 /**
+ * The address to put in an email for a church. Built from configuration and the
+ * resolved organization only: a link taken from the request's Host header could
+ * be pointed at someone else's server.
+ */
+export function appBaseUrl(slug: string): string {
+  const own = tenantUrl(slug)
+  if (own) return own
+  return (process.env.CORS_ORIGIN || 'http://localhost').split(',')[0].trim().replace(/\/+$/, '')
+}
+
+/**
  * The organization slug in a Host header, or null.
  *
  * Ports are stripped, case is ignored, and anything that is not exactly

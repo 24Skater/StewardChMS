@@ -268,12 +268,32 @@ export async function createPeriod(
   )
 }
 
+export interface PublishNotifications {
+  sent: number
+  notSent: number
+  reason: string | null
+}
+
+export interface AssignNotification {
+  sent: boolean
+  reason: string | null
+}
+
+export type PublishedPeriod = SchedulePeriod & { notifications?: PublishNotifications }
+
+export interface AssignResult {
+  assignment: SlotAssignment
+  conflicts: ConflictInfo[]
+  /** Present when the period is already published. */
+  notification?: AssignNotification
+}
+
 export async function publishPeriod(
   calendarId: string,
   periodId: string
-): Promise<SchedulePeriod> {
+): Promise<PublishedPeriod> {
   return unwrap(
-    apiRequest<ApiEnvelope<SchedulePeriod>>(
+    apiRequest<ApiEnvelope<PublishedPeriod>>(
       `/ministry-calendars/${calendarId}/periods/${periodId}/publish`,
       { method: 'POST' }
     )
@@ -321,9 +341,9 @@ export async function deleteSlot(id: string): Promise<void> {
 export async function assignSlot(
   id: string,
   data: AssignSlotInput
-): Promise<{ assignment: SlotAssignment; conflicts: ConflictInfo[] }> {
+): Promise<AssignResult> {
   return unwrap(
-    apiRequest<ApiEnvelope<{ assignment: SlotAssignment; conflicts: ConflictInfo[] }>>(
+    apiRequest<ApiEnvelope<AssignResult>>(
       `/schedule-slots/${id}/assign`,
       { method: 'POST', body: data }
     )

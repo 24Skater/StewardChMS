@@ -38,6 +38,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import type { ScheduleSlotWithAssignment } from '@/lib/api/schedules'
+import type { AssignNotification, PublishNotifications } from '@/lib/api/schedules'
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -129,6 +130,21 @@ function SlotRow({ slot, isPublished, memberOptions, hasConflict, onAssign, onUn
   )
 }
 
+/** What to say when a serving notice did not go out. */
+function emailWarningFor(
+  published: PublishNotifications | undefined,
+  assigned: AssignNotification | undefined
+): string | null {
+  if (published && published.notSent > 0) {
+    const who = published.notSent === 1 ? '1 person was' : `${published.notSent} people were`
+    return `${who} not emailed. ${published.reason} Please tell them yourself.`
+  }
+  if (assigned && !assigned.sent) {
+    return `That person was not emailed. ${assigned.reason} Please tell them yourself.`
+  }
+  return null
+}
+
 function SchedulePeriodPage() {
   const { id: calendarId, periodId } = useParams<{ id: string; periodId: string }>()
 
@@ -204,6 +220,11 @@ function SchedulePeriodPage() {
       </div>
     )
   }
+
+  const emailWarning = emailWarningFor(
+    publishMutation.data?.notifications,
+    assignMutation.data?.notification
+  )
 
   const isPublished = period.status === 'published'
   const sortedSlots = [...period.slots].sort((a, b) => {
@@ -306,6 +327,13 @@ function SchedulePeriodPage() {
         </CardContent>
       </Card>
 
+      {/* Emails that did not go out */}
+      {emailWarning && (
+        <div role="alert" className="rounded-lg border border-red-500/50 bg-red-500/10 p-4">
+          <p className="text-sm text-[var(--st-fg)]">{emailWarning}</p>
+        </div>
+      )}
+
       {/* Mutation errors */}
       {(assignMutation.isError || unassignMutation.isError || publishMutation.isError) && (
         <div className="rounded-lg border border-red-500/50 bg-red-500/10 p-4">
@@ -324,7 +352,7 @@ function SchedulePeriodPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Publish this period?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will make the schedule visible and notify members. This action cannot be undone.
+              This will make the schedule visible and email the people serving. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

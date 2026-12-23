@@ -4,6 +4,8 @@ import prisma from '../lib/prisma.js'
 import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
+import { EMAIL_NOT_SET_UP, emailSource, sendEmail } from '../lib/mail.js'
+import { rootDomain } from '../lib/platform-domain.js'
 
 const router = Router()
 
@@ -58,6 +60,38 @@ router.get('/', async (_req: Request, res: Response) => {
   } catch (error) {
     console.error('Get settings error:', error)
     res.status(500).json({ error: 'Failed to get settings' })
+  }
+})
+
+// ============================================
+// Email: where the account comes from, and a test to yourself
+// ============================================
+router.get('/email/status', async (_req: Request, res: Response) => {
+  try {
+    res.json({ source: await emailSource(), hosted: rootDomain() !== null })
+  } catch (error) {
+    console.error('Email status error:', error)
+    res.status(500).json({ error: 'Failed to check email' })
+  }
+})
+
+router.post('/email/test', async (req: Request, res: Response) => {
+  try {
+    // Only ever to the signed-in person: nothing in the request picks the address.
+    const to = req.user!.email
+    const result = await sendEmail({
+      to,
+      subject: 'Steward test email',
+      text: 'This is a test email from Steward. Email is working.',
+    })
+    if (!result.sent) {
+      res.status(result.error === EMAIL_NOT_SET_UP ? 503 : 502).json({ error: result.error })
+      return
+    }
+    res.json({ sentTo: to })
+  } catch (error) {
+    console.error('Test email error:', error)
+    res.status(500).json({ error: 'Failed to send the test email' })
   }
 })
 
