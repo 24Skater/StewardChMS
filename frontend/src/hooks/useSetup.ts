@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { getToken } from '@/lib/api'
 
 const API_BASE = '/api'
 
@@ -90,10 +91,20 @@ async function submitStep1(data: SetupStep1Data): Promise<SetupStep1Response> {
   return res.json()
 }
 
+// Steps after the first need the account it created. The token goes as a header too,
+// because a browser drops the Secure session cookie over plain http.
+function signedInHeaders(): Record<string, string> {
+  const token = getToken()
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+}
+
 async function submitStep2(data: SetupStep2Data): Promise<SetupStepResponse> {
   const res = await fetch(`${API_BASE}/setup/step2`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: signedInHeaders(),
     credentials: 'include',
     body: JSON.stringify(data),
   })
@@ -107,7 +118,7 @@ async function submitStep2(data: SetupStep2Data): Promise<SetupStepResponse> {
 async function submitStep3(data: SetupStep3Data): Promise<SetupStepResponse> {
   const res = await fetch(`${API_BASE}/setup/step3`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: signedInHeaders(),
     credentials: 'include',
     body: JSON.stringify(data),
   })
@@ -121,7 +132,7 @@ async function submitStep3(data: SetupStep3Data): Promise<SetupStepResponse> {
 async function submitStep4(data: SetupStep4Data): Promise<SetupStepResponse> {
   const res = await fetch(`${API_BASE}/setup/step4`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: signedInHeaders(),
     credentials: 'include',
     body: JSON.stringify(data),
   })
@@ -135,7 +146,7 @@ async function submitStep4(data: SetupStep4Data): Promise<SetupStepResponse> {
 async function completeSetup(): Promise<SetupStepResponse> {
   const res = await fetch(`${API_BASE}/setup/complete`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: signedInHeaders(),
     credentials: 'include',
   })
   if (!res.ok) {
@@ -147,6 +158,7 @@ async function completeSetup(): Promise<SetupStepResponse> {
 
 async function fetchSetupSummary(): Promise<SetupSummary> {
   const res = await fetch(`${API_BASE}/setup/summary`, {
+    headers: signedInHeaders(),
     credentials: 'include',
   })
   if (!res.ok) {
