@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express'
+import { Router, Request, Response, NextFunction } from 'express'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import prisma from '../lib/prisma.js'
@@ -10,6 +10,21 @@ import { seedOrgDefaults } from '../lib/org-defaults.js'
 import { requireAuth, requirePrimaryAdmin } from '../middleware/auth.js'
 
 const router = Router()
+
+// ============================================
+// Guard
+// ============================================
+
+// Only step 1 can be anonymous: it creates the account the rest of the wizard
+// signs in with. Left open, anyone could repoint the church's mail server and
+// receive its password reset links.
+const requireSetupAdmin = [
+  requireAuth,
+  (req: Request, res: Response, next: NextFunction): void => {
+    if (req.user?.isPrimaryAdmin || req.user?.permissions.includes('admin.access')) return next()
+    res.status(403).json({ error: 'Only an administrator can change these settings.' })
+  },
+]
 
 // ============================================
 // Schemas
@@ -309,7 +324,7 @@ router.post('/step1', async (req: Request, res: Response) => {
 // ============================================
 // POST /api/setup/step2 - Church Profile
 // ============================================
-router.post('/step2', async (req: Request, res: Response) => {
+router.post('/step2', requireSetupAdmin, async (req: Request, res: Response) => {
   try {
     const parseResult = setupStep2Schema.safeParse(req.body)
     if (!parseResult.success) {
@@ -368,7 +383,7 @@ router.post('/step2', async (req: Request, res: Response) => {
 // ============================================
 // POST /api/setup/step3 - Branding
 // ============================================
-router.post('/step3', async (req: Request, res: Response) => {
+router.post('/step3', requireSetupAdmin, async (req: Request, res: Response) => {
   try {
     const parseResult = setupStep3Schema.safeParse(req.body)
     if (!parseResult.success) {
@@ -414,7 +429,7 @@ router.post('/step3', async (req: Request, res: Response) => {
 // ============================================
 // POST /api/setup/step4 - Email Setup
 // ============================================
-router.post('/step4', async (req: Request, res: Response) => {
+router.post('/step4', requireSetupAdmin, async (req: Request, res: Response) => {
   try {
     const parseResult = setupStep4Schema.safeParse(req.body)
     if (!parseResult.success) {
@@ -464,7 +479,7 @@ router.post('/step4', async (req: Request, res: Response) => {
 // ============================================
 // POST /api/setup/complete - Finalize Setup
 // ============================================
-router.post('/complete', async (_req: Request, res: Response) => {
+router.post('/complete', requireSetupAdmin, async (_req: Request, res: Response) => {
   try {
     // Mark setup as complete
     await prisma.setting.upsert({
@@ -496,7 +511,7 @@ router.post('/complete', async (_req: Request, res: Response) => {
 // ============================================
 // GET /api/setup/summary - Get setup summary for review
 // ============================================
-router.get('/summary', async (_req: Request, res: Response) => {
+router.get('/summary', requireSetupAdmin, async (_req: Request, res: Response) => {
   try {
     const settings = await prisma.setting.findMany({
       where: {
