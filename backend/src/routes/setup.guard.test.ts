@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from 'vitest'
+import { describe, it, expect, afterAll, afterEach, vi } from 'vitest'
 import request from 'supertest'
 import { PrismaClient } from '@prisma/client'
 import app from '../app.js'
@@ -21,6 +21,8 @@ const tokenWith = (permissions: string[]) =>
 const step4 = () => request(app).post('/api/setup/step4').send({ emailProvider: 'none' })
 
 describe('the setup wizard after step 1', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
   afterAll(async () => {
     if (!process.env.DATABASE_URL) return
     await prisma.setting.deleteMany({ where: { orgId: TEST_ORG_ID, category: { in: ['email', 'setup'] } } })
@@ -36,9 +38,25 @@ describe('the setup wizard after step 1', () => {
     expect((await request(app).get('/api/setup/summary')).status).toBe(401)
   })
 
-  withDb('refuses someone who is not an administrator', async () => {
-    const res = await step4().set('Authorization', `Bearer ${tokenWith([])}`)
+  withDb.each([
+    ['post', 'step2'],
+    ['post', 'step3'],
+    ['post', 'step4'],
+    ['post', 'complete'],
+    ['get', 'summary'],
+  ] as const)('refuses %s %s from someone who is not an administrator', async (method, step) => {
+    const res = await request(app)[method](`/api/setup/${step}`).set('Authorization', `Bearer ${tokenWith([])}`)
     expect(res.status).toBe(403)
+  })
+
+  withDb('has no step 1 on the platform, where the console creates the church', async () => {
+    vi.stubEnv('PLATFORM_ROOT_DOMAIN', 'example.test')
+    const res = await request(app)
+      .post('/api/setup/step1')
+      .set('Host', 'test-stewardchms.app.example.test')
+      .send({ email: 'stranger@example.test', password: 'Stranger-Passw0rd!', name: 'Stranger' })
+    expect(res.status).toBe(404)
+    expect(res.body.error).toBe('Setup is not available here. Your church was set up for you.')
   })
 
   withDb('lets an administrator save the email step', async () => {

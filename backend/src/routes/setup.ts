@@ -6,6 +6,7 @@ import { OrgContext, requireOrgId, runInOrg, withoutOrgScope } from '../lib/org-
 import { hashPassword, signToken, COOKIE_OPTIONS, COOKIE_NAME } from '../lib/auth.js'
 import { validatePassword, generateSecureToken } from '../lib/security.js'
 import { createAuditLog } from '../lib/audit.js'
+import { rootDomain } from '../lib/platform-domain.js'
 import { seedOrgDefaults } from '../lib/org-defaults.js'
 import { requireAuth, requirePrimaryAdmin } from '../middleware/auth.js'
 
@@ -115,6 +116,11 @@ const enableSeedAccountSchema = z.object({
 // POST /api/setup/step1 - Create Admin Account
 // ============================================
 router.post('/step1', async (req: Request, res: Response) => {
+  // The console creates churches there; a stranger must not claim one that has no users yet.
+  if (rootDomain()) {
+    res.status(404).json({ error: 'Setup is not available here. Your church was set up for you.' })
+    return
+  }
   try {
     // Check if a primary admin already exists
     const existingPrimaryAdmin = await prisma.user.findFirst({
