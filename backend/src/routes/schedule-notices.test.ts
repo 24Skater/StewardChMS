@@ -18,7 +18,8 @@ const { default: app } = await import('../app.js')
 const { signToken } = await import('../lib/auth.js')
 const { TEST_ORG_ID } = await import('../testing/org.js')
 const { resetPlatformClient } = await import('../lib/platform/entitlements.js')
-const { sendDueReminders } = await import('../lib/schedule-mail.js')
+const { emailOnce, sendDueReminders } = await import('../lib/schedule-mail.js')
+const { default: appPrisma } = await import('../lib/prisma.js')
 
 const prisma = new PrismaClient()
 const withDb = it.skipIf(!process.env.DATABASE_URL)
@@ -399,5 +400,52 @@ describe('sending notices again after publishing', () => {
     const viewer = signToken({ userId: USER.id, email: USER.email, orgId, roles: [], permissions: ['schedules.view'] }).accessToken
     const res = await request(app).post(`${url()}/notify`).set({ Authorization: `Bearer ${viewer}` })
     expect(res.status).toBe(403)
+  })
+})
+
+describe('a claim on a notice that did not go', () => {
+  const one = async () => {
+    await period('PUBLISHED')
+    await slot(3, {})
+    const stored = await prisma.scheduleSlot.findFirstOrThrow({
+      where: { periodId },
+      include: { assignment: { include: { member: true } } },
+    })
+    return { slotDate: stored.slotDate, assignment: stored.assignment! }
+  }
+  const claimed = async () => (await assignments())[0].notifiedAt !== null
+  const refuse = async () => ({ sent: false as const, error: 'no', serverDown: false })
+
+  /** Lets the claim through, then fails the next `failures` writes, as if the database were away. */
+  const databaseAway = (failures: number) => {
+    const write = appPrisma.slotAssignment.updateMany.bind(appPrisma.slotAssignment)
+    let calls = 0
+    return vi.spyOn(appPrisma.slotAssignment, 'updateMany').mockImplementation(((args: Parameters<typeof write>[0]) => {
+      calls += 1
+      return calls > 1 && calls <= failures + 1 ? Promise.reject(new Error('database away')) : write(args)
+    }) as never)
+  }
+
+  withDb('is given back when sending throws', async () => {
+    const { slotDate, assignment } = await one()
+    const boom = async () => {
+      throw new Error('boom')
+    }
+    await expect(emailOnce(boom, slotDate, assignment, 'notifiedAt')).rejects.toThrow('boom')
+    expect(await claimed()).toBe(false)
+  })
+
+  withDb('is given back once the database answers again', async () => {
+    const { slotDate, assignment } = await one()
+    databaseAway(2)
+    await emailOnce(refuse, slotDate, assignment, 'notifiedAt')
+    expect(await claimed()).toBe(false)
+  })
+
+  withDb('is reported, not looped on, when the database stays away', async () => {
+    const { slotDate, assignment } = await one()
+    const spy = databaseAway(100)
+    await expect(emailOnce(refuse, slotDate, assignment, 'notifiedAt')).rejects.toThrow('database away')
+    expect(spy.mock.calls.length).toBeLessThan(6)
   })
 })

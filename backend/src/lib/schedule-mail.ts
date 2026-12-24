@@ -69,6 +69,22 @@ type Assignment = NonNullable<NoticeSlot['assignment']>
 const mark = (id: string, field: Told, from: null | { not: null }, to: Date | null) =>
   prisma.slotAssignment.updateMany({ where: { id, [field]: from }, data: { [field]: to } })
 
+const GIVE_BACK_TRIES = 4
+const GIVE_BACK_WAIT_MS = 500
+
+/** A claim left behind reads as "told", so a database that is briefly away is waited for. */
+async function giveBack(id: string, field: Told): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await mark(id, field, { not: null }, null)
+      return
+    } catch (error) {
+      if (attempt === GIVE_BACK_TRIES) throw error
+      await new Promise((resolve) => setTimeout(resolve, GIVE_BACK_WAIT_MS * attempt))
+    }
+  }
+}
+
 /**
  * Claims the email in the database before sending, so that no other request or
  * server sends it too. The claim is given back only if it certainly did not go.
@@ -77,7 +93,7 @@ const mark = (id: string, field: Told, from: null | { not: null }, to: Date | nu
 export async function emailOnce(send: Send, slotDate: Date, assignment: Assignment, field: Told) {
   const claim = await mark(assignment.id, field, null, new Date())
   if (claim.count === 0) return null
-  const release = () => mark(assignment.id, field, { not: null }, null)
+  const release = () => giveBack(assignment.id, field)
   const kind = field === 'notifiedAt' ? 'assigned' : 'reminder'
   const result = await emailServingNotice(send, assignment.member, slotDate, kind).catch(async (error) => {
     await release()

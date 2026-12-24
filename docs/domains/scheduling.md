@@ -150,6 +150,10 @@ POST .../periods/:id/notify does the same later, for dates from today on, and th
 **Email them now**. Each notice is claimed in the database before it is sent, so it is not sent twice. One that
 may have arrived counts as sent and is listed by name, to be checked with that person. Both leave out people
 who have no email address or have email turned off now; the period page names them.
+
+A notice that did not go has its claim given back, waiting a few seconds if the database is away. If the server
+restarts (or the database stays away) between the claim and that, the assignment still reads as told although
+no email may have left. It is not sent again by itself: unassign the person and assign them again to email them.
 Error cases: 409 if period exists for that month, already published, or attempting to delete a PUBLISHED period.
 
 ### Schedule Slots
