@@ -36,7 +36,12 @@ export function failAbandonedRecipients(): Promise<number> {
       GROUP BY m.id
     )
     UPDATE message_recipients AS r SET delivery_status = 'failed', error_message =
-      CASE WHEN r.error_message = ${SENDING} OR p.attempted IS NULL THEN ${CUT_OFF} ELSE ${NOT_SENT} END
+      CASE
+        WHEN r.error_message = ${SENDING} OR p.attempted IS NULL THEN ${CUT_OFF}
+        -- Queued again after an unknown result, which is still unknown.
+        WHEN r.error_message LIKE ${`%${MAY_HAVE_ARRIVED}%`} OR r.error_message = ${OLD_RESTART} THEN r.error_message
+        ELSE ${NOT_SENT}
+      END
     FROM progress AS p
     WHERE r.message_id = p.id AND r.delivery_status = 'pending'
       AND p.latest < (now() AT TIME ZONE 'utc') - make_interval(secs => ${STALLED_AFTER_SECONDS})`

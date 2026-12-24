@@ -63,6 +63,9 @@ describe('recipients left pending by a process that stopped', () => {
     await failAbandonedRecipients()
 
     expect(await pendingCount(stopped.id)).toBe(0)
+    // Those who had it already are left as they were.
+    expect(await statuses(stopped.id)).toContain('sent')
+    expect(await statuses(neverStarted.id)).toEqual(['failed', 'failed', 'sent'])
     expect(await pendingCount(slow.id)).toBe(20)
     expect(await pendingCount(fresh.id)).toBe(2)
     expect(await pendingCount(neverStarted.id)).toBe(0)

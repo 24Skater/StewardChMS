@@ -1,7 +1,7 @@
 /** Emails a message's pending recipients, after the response has gone. */
 import prisma from './prisma.js'
 import { withMailRun, type Send } from './mail.js'
-import { SENDING } from './pending-mail.js'
+import { isUnknownResult, SENDING } from './pending-mail.js'
 
 interface StoredMessage {
   id: string
@@ -47,19 +47,27 @@ async function prepare(recipient: Recipient, body: string): Promise<{ to: string
   return { error: 'No email contact info available' }
 }
 
-/** Takes the recipient for this run. False if another run has, or it is no longer pending. */
-async function claim(id: string): Promise<boolean> {
-  const { count } = await prisma.messageRecipient.updateMany({
-    where: { id, deliveryStatus: 'pending', errorMessage: null },
-    data: { errorMessage: SENDING, attemptedAt: new Date() },
+/**
+ * Takes the recipient for this run, unless another run has it or it is no longer
+ * pending. `attemptedAt` marks the claim as this run's; `before` is how an earlier
+ * try ended, if there was one.
+ */
+async function claim(id: string) {
+  const row = await prisma.messageRecipient.findUnique({
+    where: { id },
+    select: { deliveryStatus: true, errorMessage: true },
   })
-  return count === 1
+  if (row?.deliveryStatus !== 'pending' || row.errorMessage === SENDING) return null
+  const attemptedAt = new Date()
+  const { count } = await prisma.messageRecipient.updateMany({
+    where: { id, deliveryStatus: 'pending', errorMessage: row.errorMessage },
+    data: { errorMessage: SENDING, attemptedAt },
+  })
+  return count === 1 ? { attemptedAt, before: row.errorMessage } : null
 }
 
-/** Sends to one recipient. Returns why not, null if sent, or nothing if it is not this run's. */
+/** Sends to one recipient. Returns why not, or null if sent. */
 async function deliverOne(send: Send, recipient: Recipient, message: StoredMessage) {
-  // Before anything else, so that only the run holding it ever writes a result.
-  if (!(await claim(recipient.id))) return undefined
   try {
     const prepared = await prepare(recipient, message.body)
     if ('error' in prepared) return prepared.error
@@ -73,14 +81,18 @@ async function deliverOne(send: Send, recipient: Recipient, message: StoredMessa
 
 async function deliverPending(send: Send, message: StoredMessage, ids?: string[]) {
   for (const recipient of await pendingRecipients(message.id, ids)) {
+    // Before anything else, so that only the run holding it sends.
+    const held = await claim(recipient.id)
+    if (!held) continue
     const error = await deliverOne(send, recipient, message)
-    if (error === undefined) continue
-    await prisma.messageRecipient.update({
-      where: { id: recipient.id },
+    // Only while the claim is still this run's: a later try must not be overwritten.
+    await prisma.messageRecipient.updateMany({
+      where: { id: recipient.id, attemptedAt: held.attemptedAt },
       data: {
         deliveryStatus: error ? 'failed' : 'sent',
         deliveredAt: error ? null : new Date(),
-        errorMessage: error,
+        // A new failure does not settle whether an earlier try arrived.
+        errorMessage: error && isUnknownResult(held.before) ? held.before : error,
       },
     })
   }

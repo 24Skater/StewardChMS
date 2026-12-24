@@ -119,7 +119,28 @@ describe('sending a message again', () => {
 
   withDb('sends once when two people press it at once', async () => {
     const { id } = await message({ status: 'failed', error: 'x' }, { status: 'failed', error: 'x' })
-    const [first, second] = await Promise.all([resend(id), resend(id)])
+    // The rows are held until both presses have read them and are waiting to write,
+    // which is the only order in which one could repeat the other.
+    let presses: ReturnType<typeof resend>[] = []
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM message_recipients WHERE message_id = ${id} FOR UPDATE`
+        presses = [resend(id), resend(id)]
+        // supertest sends nothing until then() is called.
+        presses.forEach((press) => void press.then(() => {}))
+        await vi.waitFor(
+          async () => {
+            const [{ waiting }] = await prisma.$queryRaw<{ waiting: bigint }[]>`
+              SELECT count(*) AS waiting FROM pg_stat_activity
+              WHERE wait_event_type = 'Lock' AND query ILIKE '%message_recipients%'`
+            expect(Number(waiting)).toBe(2)
+          },
+          { timeout: 4000 }
+        )
+      },
+      { timeout: 10_000 }
+    )
+    const [first, second] = await Promise.all(presses)
     expect([first.status, second.status].sort()).toEqual([200, 409])
     await settled(id)
     expect(sentTo()).toEqual([address(0), address(1)])
@@ -192,6 +213,98 @@ describe('sending a message again', () => {
     const res = await resend(id)
     expect(res.status).toBe(409)
     expect(res.body.error).toContain('Nothing to send again')
+  })
+})
+
+/**
+ * A run that claimed its recipient 20 minutes ago and has had no answer to its
+ * only send since. The test says how that send ends.
+ */
+async function stalledRun(messageId: string) {
+  const past = new Date(Date.now() - 20 * 60_000)
+  await prisma.message.update({ where: { id: messageId }, data: { createdAt: past } })
+  let started = () => {}
+  const sending = new Promise<void>((resolve) => (started = resolve))
+  let fail = (_reason: Error) => {}
+  sendMail.mockImplementationOnce(() => (started(), new Promise((_resolve, reject) => (fail = reject))))
+  // Only the clock the claim is stamped with: recovery judges by what is stored.
+  vi.useFakeTimers({ toFake: ['Date'], now: past })
+  const run = deliverMessage({ id: messageId, subject: null, body: 'x' })
+  await sending
+  vi.useRealTimers()
+  return { run, fail: (reason: Error) => fail(reason) }
+}
+
+describe('what is remembered about an unknown result', () => {
+  withDb('outlasts another try that does not get through', async () => {
+    const { id } = await message({ status: 'failed', error: LOST })
+    sendMail.mockRejectedValueOnce(refusal())
+    await resend(id, { includeUnknown: true })
+    expect((await settled(id))[0].errorMessage).toBe(LOST)
+
+    expect((await resend(id)).status).toBe(409)
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
+  withDb('is dropped once another try gets through', async () => {
+    const { id } = await message({ status: 'failed', error: LOST })
+    await resend(id, { includeUnknown: true })
+    expect((await settled(id))[0]).toMatchObject({ deliveryStatus: 'sent', errorMessage: null })
+  })
+
+  withDb('outlasts a run that stops before reaching the person again', async () => {
+    const { id } = await message({ status: 'pending', error: LOST }, { status: 'pending', error: 'x' })
+    // Queued again, which records the time, and then left.
+    const past = new Date(Date.now() - 20 * 60_000)
+    await prisma.message.update({ where: { id }, data: { createdAt: past } })
+    await prisma.messageRecipient.updateMany({ where: { messageId: id }, data: { attemptedAt: past } })
+    await failAbandonedRecipients()
+    const errors = (await rowsOf(id)).map((r) => r.errorMessage)
+    expect(errors[0]).toBe(LOST)
+    expect(errors[1]).not.toBe('x')
+    expect((await resend(id)).body).toEqual({ sending: 1, unknown: 1 })
+    await settled(id)
+  })
+
+  withDb('is not overwritten by a late answer to an older run', async () => {
+    const { id } = await message({ status: 'pending' })
+    const old = await stalledRun(id)
+    await failAbandonedRecipients()
+    await resend(id, { includeUnknown: true })
+    await settled(id)
+    old.fail(refusal())
+    await old.run
+    expect((await rowsOf(id))[0]).toMatchObject({ deliveryStatus: 'sent', errorMessage: null })
+  })
+
+  withDb('is saved by a late run that nobody has replaced', async () => {
+    const { id } = await message({ status: 'pending' })
+    const old = await stalledRun(id)
+    await failAbandonedRecipients()
+    old.fail(refusal())
+    await old.run
+    expect((await rowsOf(id))[0].errorMessage).toContain('refused this address')
+  })
+
+  withDb('is not shown as an error while the message is on its way again', async () => {
+    const { id } = await message({ status: 'pending', error: LOST }, { status: 'pending', error: 'Sending' })
+    const res = await request(app).get(`/api/messages/${id}/recipients`).set(sender())
+    expect(JSON.stringify(res.body)).not.toMatch(/Sending|arrived/)
+    expect(res.body.recipients ?? res.body).toHaveLength(2)
+  })
+
+  withDb('has the time of the new try from the moment it is queued', async () => {
+    const { id } = await message({ status: 'failed', error: 'x' }, { status: 'failed', error: 'x' })
+    const old = await (async () => {
+      let release = () => {}
+      sendMail.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)))
+      await resend(id)
+      await vi.waitFor(() => expect(sendMail).toHaveBeenCalled(), { timeout: 4000 })
+      return () => release()
+    })()
+    expect((await rowsOf(id)).every((r) => r.attemptedAt !== null)).toBe(true)
+    old()
+    await settled(id)
   })
 })
 

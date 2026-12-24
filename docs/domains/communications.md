@@ -70,7 +70,8 @@ Only members with an email address are included. The endpoint returns 400 for no
 
 **POST /api/messages/:id/resend** takes `{ "includeUnknown": true }` (default false) and returns
 `{ "sending": 2, "unknown": 1 }`, where `unknown` is how many were left out. It never sends to anyone marked
-sent, keeps to each member's email switch, and can be pressed again safely. 409 when there is nobody to send to.
+sent, keeps to each member's email switch, and can be pressed again safely. A result stays unknown until a later
+try gets through, even if other tries fail in between. 409 when there is nobody to send to.
 
 ### Message Templates
 
@@ -127,7 +128,8 @@ Missing preferences default to opted-in (true). A PUT only needs to include chan
    never answered for is marked failed as "may or may not have arrived".
    There is no queue. A message with recipients still `pending` on which no send has started for 5 minutes was
    interrupted (checked at startup and every minute). Whoever was being sent to is marked "may or may not have
-   arrived", and the others "not sent". Use **Send again** on the message.
+   arrived", and the others "not sent". Use **Send again** on the message. This compares times stamped by the app
+   server with the database's clock, so keep the two in step (NTP): minutes of difference would judge wrongly.
 
 **Variable substitution** is applied to the message body for each recipient:
 

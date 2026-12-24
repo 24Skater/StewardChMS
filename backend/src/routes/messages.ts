@@ -212,7 +212,8 @@ async function requeueFailed(messageId: string, includeUnknown: boolean) {
   const ids = failed.filter((r) => includeUnknown || !isUnknownResult(r.errorMessage)).map((r) => r.id)
   const moved = await prisma.messageRecipient.updateMany({
     where: { id: { in: ids }, deliveryStatus: 'failed' },
-    data: { deliveryStatus: 'pending', errorMessage: null, attemptedAt: new Date() },
+    // The old error stays, so that an unknown result is not forgotten.
+    data: { deliveryStatus: 'pending', attemptedAt: new Date() },
   })
   return { ids, sending: moved.count, unknown: failed.length - ids.length }
 }
