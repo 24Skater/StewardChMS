@@ -98,4 +98,15 @@ describe('SchedulePeriodPage', () => {
     )
     publishResult = undefined
   })
+
+  it('names who was left out because they turned email off', () => {
+    publishResult = { notifications: { sent: 1, notSent: 0, reason: null, optedOut: ['Ann Lee', 'Bo Ray'] } }
+
+    renderPage('published')
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Not emailed because they have turned email off: Ann Lee, Bo Ray. Please tell them yourself.'
+    )
+    publishResult = undefined
+  })
 })

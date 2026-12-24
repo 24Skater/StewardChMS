@@ -4,8 +4,8 @@ import prisma from '../lib/prisma.js'
 import { currentOrg, requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
-import { createMailRun } from '../lib/mail.js'
-import { emailServingNotice } from '../lib/schedule-mail.js'
+import { withMailRun } from '../lib/mail.js'
+import { emailServingNotice, sendDueReminders, type NoticeSlot } from '../lib/schedule-mail.js'
 
 const router = Router({ mergeParams: true })
 
@@ -39,33 +39,27 @@ function findDatesInMonth(year: number, month: number, dayOfWeek: number): Date[
 // Helpers: serving notices
 // ============================================
 
-interface NoticeSlot {
-  slotDate: Date
-  assignment: {
-    id: string
-    notifiedAt: Date | null
-    reminderSentAt: Date | null
-    member: { firstName: string; email: string | null }
-  } | null
-}
-
 /** Emails everyone not yet told. Only a delivered notice is recorded as one. */
 async function notifyAssigned(slots: NoticeSlot[]) {
-  const send = createMailRun()
   const delivered: string[] = []
+  const optedOut = new Set<string>()
   let notSent = 0
   let reason: string | null = null
 
-  for (const { slotDate, assignment } of slots) {
-    if (!assignment || assignment.notifiedAt !== null) continue
-    const result = await emailServingNotice(send, assignment.member, slotDate)
-    if (result.sent) {
-      delivered.push(assignment.id)
-    } else {
-      notSent += 1
-      reason = result.error
+  await withMailRun(async (send) => {
+    for (const { slotDate, assignment } of slots) {
+      if (!assignment || assignment.notifiedAt !== null) continue
+      const result = await emailServingNotice(send, assignment.member, slotDate)
+      if (result.sent) {
+        delivered.push(assignment.id)
+      } else if (result.optedOut) {
+        optedOut.add(`${assignment.member.firstName} ${assignment.member.lastName}`)
+      } else {
+        notSent += 1
+        reason = result.error
+      }
     }
-  }
+  })
 
   if (delivered.length > 0) {
     await prisma.slotAssignment.updateMany({
@@ -73,35 +67,7 @@ async function notifyAssigned(slots: NoticeSlot[]) {
       data: { notifiedAt: new Date() },
     })
   }
-  return { sent: delivered.length, notSent, reason }
-}
-
-// Stops two views of one period from sending the same reminder at once.
-const remindersInFlight = new Set<string>()
-
-async function sendDueReminders(slots: NoticeSlot[], daysBefore: number): Promise<void> {
-  const send = createMailRun(Infinity)
-  const now = new Date()
-  const due = slots.flatMap(({ slotDate, assignment }) => {
-    const threshold = new Date(slotDate)
-    threshold.setDate(threshold.getDate() - daysBefore)
-    if (!assignment || assignment.reminderSentAt !== null || now < threshold) return []
-    return remindersInFlight.has(assignment.id) ? [] : [{ slotDate, assignment }]
-  })
-  due.forEach(({ assignment }) => remindersInFlight.add(assignment.id))
-
-  try {
-    for (const { slotDate, assignment } of due) {
-      const result = await emailServingNotice(send, assignment.member, slotDate, 'reminder')
-      if (!result.sent) continue
-      await prisma.slotAssignment.update({
-        where: { id: assignment.id },
-        data: { reminderSentAt: new Date() },
-      })
-    }
-  } finally {
-    due.forEach(({ assignment }) => remindersInFlight.delete(assignment.id))
-  }
+  return { sent: delivered.length, notSent, reason, optedOut: [...optedOut] }
 }
 
 // ============================================
@@ -302,7 +268,7 @@ router.get(
       // Lazy reminder check: send reminders for due assignments. Not awaited, so
       // a slow mail server never delays the page. A read-only church skips it,
       // because recording a reminder is a write.
-      if (!currentOrg()?.readOnly) {
+      if (period.status === 'PUBLISHED' && !currentOrg()?.readOnly) {
         void sendDueReminders(period.slots, calendar.reminderDaysBeforeSlot).catch(error => {
           console.error('Error sending schedule reminders:', error)
         })
@@ -389,15 +355,16 @@ router.post(
         return
       }
 
-      if (period.status === 'PUBLISHED') {
+      // Conditional, so that two people pressing Publish cannot both send the notices.
+      const claimed = await prisma.schedulePeriod.updateMany({
+        where: { id, status: 'DRAFT' },
+        data: { status: 'PUBLISHED' },
+      })
+      if (claimed.count !== 1) {
         res.status(409).json({ error: 'Schedule period is already published' })
         return
       }
-
-      const updatedPeriod = await prisma.schedulePeriod.update({
-        where: { id },
-        data: { status: 'PUBLISHED' },
-      })
+      const updatedPeriod = await prisma.schedulePeriod.findUniqueOrThrow({ where: { id } })
 
       // Send notifications AFTER the publish is saved (external side effect)
       const notifications = await notifyAssigned(period.slots)

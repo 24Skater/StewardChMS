@@ -161,12 +161,12 @@ CSV and prints to PDF.
 
 | Feature | Details |
 | --- | --- |
-| Email and SMS | Multi-channel — see the provider note under [Status](#status) |
+| Email | Through your own SMTP server or SendGrid. No text messages, see [Status](#status) |
 | Audience targeting | By ministry, group, status, or individual |
 | Templates | Save and reuse what gets sent often |
 | History | A full log of everything sent |
 | Opt-in preferences | Per member, per channel |
-| Delivery status | Sent, failed, bounced |
+| Delivery status | Sent, failed |
 
 **Giving and accounting**
 

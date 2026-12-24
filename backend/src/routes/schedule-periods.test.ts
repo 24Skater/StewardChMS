@@ -302,7 +302,7 @@ describe('Schedule Periods API', () => {
         where: { slot: { periodId } },
       })
       expect(assignment?.notifiedAt).not.toBeNull()
-      expect(pubRes.body.data.notifications).toEqual({ sent: 1, notSent: 0, reason: null })
+      expect(pubRes.body.data.notifications).toEqual({ sent: 1, notSent: 0, reason: null, optedOut: [] })
       delete process.env.EMAIL_SERVER_HOST
       delete process.env.EMAIL_FROM
 

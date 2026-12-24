@@ -4,7 +4,7 @@ import prisma from '../lib/prisma.js'
 import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
-import { createMailRun } from '../lib/mail.js'
+import { withMailRun } from '../lib/mail.js'
 import { emailServingNotice } from '../lib/schedule-mail.js'
 
 const router = Router()
@@ -305,7 +305,9 @@ router.post(
       // If the period is already published, send an immediate assignment notification
       let notification: { sent: boolean; reason: string | null } | undefined
       if (slot.period.status === 'PUBLISHED') {
-        const result = await emailServingNotice(createMailRun(), newAssignment.member, slot.slotDate)
+        const result = await withMailRun((send) =>
+          emailServingNotice(send, newAssignment.member, slot.slotDate)
+        )
         notification = { sent: result.sent, reason: result.sent ? null : result.error }
 
         if (result.sent) {

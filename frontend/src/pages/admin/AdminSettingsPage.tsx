@@ -168,6 +168,14 @@ function AdminSettingsPage() {
   })
 
   const emailProvider = emailForm.watch('provider')
+  const saved = settings?.email
+  const savedButOff =
+    (saved?.provider ?? 'none') === 'none' && Boolean(saved?.smtp_host || saved?.sendgrid_api_key)
+  // The server forgets the password when the host changes.
+  const needsPasswordAgain =
+    Boolean(saved?.smtp_password) &&
+    emailForm.watch('smtp_host') !== String(saved?.smtp_host || '') &&
+    !emailForm.watch('smtp_password')
 
   const handleChurchSave = async (data: ChurchSettings) => {
     setSaveSuccess(null)
@@ -486,7 +494,7 @@ function AdminSettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <EmailTestPanel />
+              <EmailTestPanel savedButOff={savedButOff} />
               <form onSubmit={emailForm.handleSubmit(handleEmailSave)} className="space-y-4">
                 <div>
                   <Label htmlFor="provider" className="text-[var(--st-mutedFg)]">Email Provider</Label>
@@ -545,10 +553,13 @@ function AdminSettingsPage() {
                           type="password"
                           className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
                           placeholder="Leave blank to keep current"
+                          aria-describedby="smtp_password_note"
                         />
-                        {!!settings?.email?.smtp_password && (
-                          <p className="mt-1 text-xs text-[var(--st-muted)]">Password is configured</p>
-                        )}
+                        <p id="smtp_password_note" aria-live="polite" className="mt-1 text-xs text-[var(--st-muted)]">
+                          {needsPasswordAgain
+                            ? 'You changed the server, so enter the password again.'
+                            : !!settings?.email?.smtp_password && 'Password is configured'}
+                        </p>
                       </div>
                     </div>
                   </>

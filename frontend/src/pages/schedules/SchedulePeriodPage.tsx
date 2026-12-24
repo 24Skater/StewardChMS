@@ -135,10 +135,15 @@ function emailWarningFor(
   published: PublishNotifications | undefined,
   assigned: AssignNotification | undefined
 ): string | null {
+  const notes: string[] = []
   if (published && published.notSent > 0) {
     const who = published.notSent === 1 ? '1 person was' : `${published.notSent} people were`
-    return `${who} not emailed. ${published.reason} Please tell them yourself.`
+    notes.push(`${who} not emailed. ${published.reason}`)
   }
+  if (published?.optedOut?.length) {
+    notes.push(`Not emailed because they have turned email off: ${published.optedOut.join(', ')}.`)
+  }
+  if (notes.length > 0) return `${notes.join(' ')} Please tell them yourself.`
   if (assigned && !assigned.sent) {
     return `That person was not emailed. ${assigned.reason} Please tell them yourself.`
   }

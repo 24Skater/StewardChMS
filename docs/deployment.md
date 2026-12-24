@@ -194,7 +194,10 @@ docker compose --env-file docker.env up -d --build
 
 **Email is now really sent.** Earlier versions only wrote messages to the server log.
 
-- Password reset links, scheduling notices and messages to members now go out through your mail server. Check the settings in **Admin Settings > Email** and press **Send a test email to me** before you rely on it. With nothing set up, the app now says so and records nothing as sent.
+- **Saved mail servers are turned off by this upgrade.** The provider is set to "None" and the rest of the settings are kept. Open **Admin Settings > Email**, check that the server, username and From Email are yours, choose the provider again, save, and press **Send a test email to me**. A server set with the `EMAIL_SERVER_*` variables is not affected. This is a database migration: the bundled `docker compose up` runs it, and other installs must run `prisma migrate deploy` (see [Running Migrations](#running-migrations-in-production)).
+- Password reset links, scheduling notices and messages to members now go out through your mail server. With nothing set up, the app says so and records nothing as sent.
+- A username and password are only sent over an encrypted connection: port 465, or a server that offers STARTTLS.
+- Scheduling notices and reminders now respect each member's email switch, on the member's page. Reminders go only for published periods, and never for past dates.
 - Reset links are no longer written to the log. If you copied them from there, set up email.
 - Links in emails start with `CORS_ORIGIN`. Set it to the address people actually open.
 - Text messages are turned off. There never was a text message service behind them; old records stay readable.
@@ -369,17 +372,21 @@ The app sends plain-text email through one SMTP server. There are two places to 
 
 With neither, sending fails with "Email is not set up" and the password reset page says that this site cannot send email.
 
+The environment wins even when it is incomplete: with `EMAIL_SERVER_HOST` set and no valid `EMAIL_FROM`, email is off, the server logs a warning at startup, and the saved settings are not used. A public demo uses this (`EMAIL_SERVER_HOST=disabled`), so that nobody can make it send mail.
+
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `EMAIL_SERVER_HOST` | none | SMTP server. Setting it switches to the environment account. |
-| `EMAIL_SERVER_PORT` | `587` | `465` uses TLS from the start; other ports use STARTTLS when offered. |
-| `EMAIL_SERVER_USER` | none | Leave unset for a relay that needs no sign-in. |
+| `EMAIL_SERVER_PORT` | `587` | `465` uses TLS from the start. Other ports use STARTTLS when offered, and require it when a username is set. |
+| `EMAIL_SERVER_USER` | none | Leave unset for a relay that needs no sign-in. With it set, the server must offer STARTTLS (or use port 465), so the password is never sent unencrypted. |
 | `EMAIL_SERVER_PASSWORD` | none | |
 | `EMAIL_FROM` | none | Required with the host. An address, or `Name <address>`. |
 
 With the environment account, each message is sent as **the church's From Name** (or its church name) at the `EMAIL_FROM` address, and **replies go to the church's From Email** if it has one.
 
 **Hosted installs** (with `PLATFORM_ROOT_DOMAIN` set) must use the environment account: a church's saved mail server is never connected to. Links in emails use the church's own address, `https://{slug}-stewardchms.app.<root>`. Self-hosted installs use `CORS_ORIGIN`. The address is never taken from the request.
+
+A mail server's TLS certificate must be valid. Changing the SMTP host in Admin Settings clears the saved password, which then has to be entered again.
 
 The SMTP password and SendGrid key saved in Admin Settings are stored unencrypted in the database. Protect database access and backups.
 

@@ -100,6 +100,9 @@ All endpoints except the public kiosk route require a valid JWT session cookie (
 | PUT | `/api/ministry-calendars/:id/rotation` | `schedules.manage` | Replace the full rotation roster |
 | POST | `/api/ministry-calendars/:id/token/regenerate` | `schedules.manage` | Rotate the share token |
 
+Opening a published period sends the reminders that are due (see [Sending](communications.md#sending)).
+Publishing returns 409 once a period is published, also when two people publish at once.
+
 Create request body:
 
 ```json

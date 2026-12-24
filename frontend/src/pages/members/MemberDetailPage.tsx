@@ -1,5 +1,7 @@
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useMember, useDeleteMember } from '@/hooks/useMembers'
+import { useMemberOptIn, useUpdateMemberOptIn } from '@/hooks/useCommunications'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,7 +14,10 @@ function MemberDetailPage() {
   const { user } = useAuth()
   const { data: member, isLoading, error } = useMember(id || '')
   const deleteMutation = useDeleteMember()
+  const { data: optIn } = useMemberOptIn(id || '')
+  const optInMutation = useUpdateMemberOptIn()
 
+  const canEdit = user?.permissions.includes('members.write') ?? false
   const canViewNotes = user?.permissions.includes('members.notes') ?? false
 
   const handleDelete = async () => {
@@ -96,6 +101,23 @@ function MemberDetailPage() {
             <div>
               <p className="text-sm text-[var(--st-muted)]">Email</p>
               <p className="text-[var(--st-fg)]">{member.email || '—'}</p>
+              {optIn && (
+                <label className="mt-2 flex items-center gap-2 text-sm text-[var(--st-fg)]">
+                  <Checkbox
+                    checked={optIn.email}
+                    disabled={!canEdit || optInMutation.isPending}
+                    onCheckedChange={(checked) =>
+                      optInMutation.mutate({ memberId: member.id, data: { email: checked === true } })
+                    }
+                  />
+                  Send email to this person
+                </label>
+              )}
+              {optInMutation.error && (
+                <p role="alert" className="mt-1 text-sm text-[var(--st-danger)]">
+                  {optInMutation.error.message}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-sm text-[var(--st-muted)]">Phone</p>

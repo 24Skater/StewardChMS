@@ -13,10 +13,10 @@ const answer = (status: object, test: () => Promise<unknown>) =>
   vi.mocked(apiRequest).mockImplementation(((path: string) =>
     path.endsWith('/status') ? Promise.resolve(status) : test()) as typeof apiRequest)
 
-const show = () =>
+const show = (savedButOff = false) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <EmailTestPanel />
+      <EmailTestPanel savedButOff={savedButOff} />
     </QueryClientProvider>
   )
 const press = () => fireEvent.click(screen.getByRole('button', { name: 'Send a test email to me' }))
@@ -30,6 +30,19 @@ describe('EmailTestPanel', () => {
     answer({ source: 'none', hosted: false }, async () => ({}))
     show()
     expect(await screen.findByText(/Email is not set up/)).toBeTruthy()
+  })
+
+  it('asks for a saved server to be checked and chosen again', async () => {
+    answer({ source: 'none', hosted: false, problem: null }, async () => ({}))
+    show(true)
+    expect(await screen.findByText(/Choose the provider again, check that the server shown is yours/)).toBeTruthy()
+  })
+
+  it('names a mail account that the server has only half set', async () => {
+    answer({ source: 'none', hosted: false, problem: 'EMAIL_SERVER_HOST is set without a valid EMAIL_FROM.' }, async () => ({}))
+    show(true)
+    expect(await screen.findByText(/without a valid EMAIL_FROM/)).toBeTruthy()
+    expect(screen.queryByText(/choose the provider/)).toBeNull()
   })
 
   it('says where the test went', async () => {

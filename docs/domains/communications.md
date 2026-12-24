@@ -110,12 +110,15 @@ Missing preferences default to opted-in (true). A PUT only needs to include chan
 1. Client calls POST /api/messages with channel, body, and target.
 2. The API resolves the target to a list of member IDs with valid contact info for the channel.
 3. A Message record is created with status tracking via MessageRecipient rows (one per member).
-4. An audit log entry is written immediately.
+4. An audit log entry (`MESSAGE_QUEUED`) is written immediately.
 5. The HTTP response is returned (201) with the Message record and recipient count.
 6. Delivery runs asynchronously (fire-and-forget promise) via `processMessageDelivery()`.
-7. Each pending recipient is emailed in turn and the delivery status is updated. After a failure that would
+7. Each pending recipient is emailed in turn over one connection, and the delivery status is updated. A dropped
+   connection is retried once, unless the server may already have taken the message. After a failure that would
    repeat (server unreachable, sign-in refused), the rest are marked failed without another attempt.
-   There is no queue: if the server restarts during a send, the remaining recipients stay `pending`.
+   There is no queue: recipients left `pending` by a restart are later marked failed, with "The server
+   restarted before this was sent." This waits until no running process could still be sending them
+   (5 minutes plus 35 seconds per recipient of that message), and is checked at startup and every 10 minutes.
 
 **Variable substitution** is applied to the message body for each recipient:
 
@@ -186,7 +189,11 @@ PUT /api/members/:id/opt-in
 15 seconds. A recipient must be a single address, and names and subjects are kept on one line.
 
 Schedule publishing and slot assignment record `notifiedAt` only for a delivered notice and tell the person
-who did it how many were not emailed. Reminders are sent after the period page has loaded.
+who did it how many were not emailed. Notices and reminders skip members who turned email off.
+
+Reminders are sent after the page of a **published** period has loaded, for slots from today on (in the
+church's timezone), inside the calendar's reminder window. Someone told inside that window gets no
+reminder. An address the server refuses for good is not tried again until it changes or the server restarts.
 
 ---
 

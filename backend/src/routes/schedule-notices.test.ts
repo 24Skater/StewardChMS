@@ -1,0 +1,277 @@
+/** Who is emailed about serving, and when. The mail transport is faked. */
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
+import request from 'supertest'
+import { PrismaClient } from '@prisma/client'
+
+const sendMail = vi.fn()
+vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail, close: vi.fn() }) } }))
+
+const { default: app } = await import('../app.js')
+const { signToken } = await import('../lib/auth.js')
+const { TEST_ORG_ID } = await import('../testing/org.js')
+const { resetPlatformClient } = await import('../lib/platform/entitlements.js')
+
+const prisma = new PrismaClient()
+const withDb = it.skipIf(!process.env.DATABASE_URL)
+const orgId = TEST_ORG_ID
+const USER = { id: 'notice-test-user', email: 'notices@test.example.com' }
+const token = () =>
+  signToken({ userId: USER.id, email: USER.email, orgId, roles: [], permissions: ['schedules.view', 'schedules.manage'] })
+    .accessToken
+const saved = { ...process.env }
+// Each test makes several requests and waits on background sends: slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000 })
+
+let calendarId = ''
+let periodId = ''
+let memberId = ''
+let secondId = ''
+let month = 0
+
+/** Midnight `offset` days from today, as generated slots are stored. */
+const day = (offset: number) => {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
+}
+
+async function period(status: 'DRAFT' | 'PUBLISHED') {
+  month += 1
+  const row = await prisma.schedulePeriod.create({
+    data: { orgId, calendarId, year: 2030 + Math.floor(month / 12), month: (month % 12) + 1, status },
+  })
+  periodId = row.id
+}
+
+async function slot(offset: number, assignment?: { memberId?: string; notifiedAt?: Date; reminderSentAt?: Date }) {
+  const row = await prisma.scheduleSlot.create({ data: { orgId, periodId, slotDate: day(offset) } })
+  if (assignment) {
+    await prisma.slotAssignment.create({
+      data: { orgId, slotId: row.id, assignedById: USER.id, memberId, ...assignment },
+    })
+  }
+  return row.id
+}
+
+const assignments = () => prisma.slotAssignment.findMany({ where: { slot: { periodId } } })
+const url = () => `/api/ministry-calendars/${calendarId}/periods/${periodId}`
+const auth = () => ({ Authorization: `Bearer ${token()}` })
+const publish = () => request(app).post(`${url()}/publish`).set(auth())
+const assign = (slotId: string) => request(app).post(`/api/schedule-slots/${slotId}/assign`).set(auth()).send({ memberId })
+/** Opens the period page, then waits for the sends expected so far and a moment for any extra one. */
+const open = async (sends = 0) => {
+  expect((await request(app).get(url()).set(auth())).status).toBe(200)
+  await vi.waitFor(() => expect(sendMail.mock.calls.length).toBeGreaterThanOrEqual(sends), { timeout: 4000 })
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
+const recorded = () =>
+  vi.waitFor(async () => expect((await assignments())[0].reminderSentAt).not.toBeNull(), { timeout: 4000 })
+const optOut = () => prisma.optInPreference.create({ data: { orgId, memberId, channel: 'email', isOptedIn: false } })
+const failWith = (failure: object) => sendMail.mockRejectedValue(Object.assign(new Error('no'), failure))
+
+beforeAll(async () => {
+  if (!process.env.DATABASE_URL) return
+  await prisma.user.upsert({ where: { email: USER.email }, update: {}, create: { ...USER, passwordHash: 'x' } })
+  await prisma.membership.upsert({
+    where: { orgId_userId: { orgId, userId: USER.id } },
+    update: {},
+    create: { orgId, userId: USER.id },
+  })
+  const ministry = await prisma.ministry.create({ data: { orgId, name: `Notices ${Date.now()}` } })
+  const calendar = await prisma.ministryCalendar.create({
+    data: { orgId, name: 'Notices', ministryId: ministry.id, shareToken: `notices-${Date.now()}`, createdById: USER.id },
+  })
+  calendarId = calendar.id
+  const members = await Promise.all(
+    ['One', 'Two'].map((lastName) =>
+      prisma.member.create({ data: { orgId, firstName: 'Notice', lastName, email: `${lastName.toLowerCase()}@notices.example.com` } })
+    )
+  )
+  ;[memberId, secondId] = members.map((m) => m.id)
+})
+
+afterAll(async () => {
+  if (!process.env.DATABASE_URL) return
+  const calendar = await prisma.ministryCalendar.delete({ where: { id: calendarId } })
+  await prisma.ministry.delete({ where: { id: calendar.ministryId } })
+  await prisma.member.deleteMany({ where: { id: { in: [memberId, secondId] } } })
+  await prisma.auditLog.deleteMany({ where: { actorUserId: USER.id } })
+  await prisma.membership.deleteMany({ where: { userId: USER.id } })
+  await prisma.user.delete({ where: { id: USER.id } })
+  await prisma.$disconnect()
+})
+
+beforeEach(() => {
+  sendMail.mockReset().mockResolvedValue({})
+  Object.assign(process.env, { EMAIL_SERVER_HOST: 'mail.example.net', EMAIL_FROM: 'no-reply@example.net' })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+afterEach(async () => {
+  process.env = { ...saved }
+  resetPlatformClient(undefined)
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  if (!process.env.DATABASE_URL) return
+  await prisma.schedulePeriod.deleteMany({ where: { calendarId } })
+  await prisma.optInPreference.deleteMany({ where: { memberId } })
+  await prisma.setting.deleteMany({ where: { orgId, category: 'church', key: 'timezone' } })
+  await prisma.member.update({ where: { id: memberId }, data: { email: 'one@notices.example.com' } })
+})
+
+describe('reminders when a period page is opened', () => {
+  withDb('are sent once, for a published slot inside the reminder window', async () => {
+    await period('PUBLISHED')
+    await slot(1, {})
+    await open(1)
+    await recorded()
+    await open(1)
+    expect(sendMail).toHaveBeenCalledTimes(1)
+    expect(sendMail.mock.calls[0][0].subject).toBe('Upcoming service reminder')
+  })
+
+  withDb('are sent on the day itself', async () => {
+    await period('PUBLISHED')
+    await slot(0, {})
+    await open(1)
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a draft', 'DRAFT', 1, {}],
+    ['a past slot', 'PUBLISHED', -1, {}],
+    ['an old published period', 'PUBLISHED', -90, {}],
+    ['a slot still too far off', 'PUBLISHED', 5, {}],
+    ['a reminder already sent', 'PUBLISHED', 1, { reminderSentAt: new Date() }],
+    ['someone just told, inside the window', 'PUBLISHED', 1, { notifiedAt: new Date() }],
+  ] as const)('send nothing about %s', async (_what, status, offset, data) => {
+    if (!process.env.DATABASE_URL) return
+    await period(status)
+    await slot(offset, data)
+    await open()
+    expect(sendMail).not.toHaveBeenCalled()
+  })
+
+  withDb('still remind someone told before the window opened', async () => {
+    await period('PUBLISHED')
+    await slot(1, { notifiedAt: day(-10) })
+    await open(1)
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['Pacific/Kiritimati', 0],
+    ['America/New_York', 1],
+    ['not/a-zone', 1],
+  ])("judge today by the church's timezone (%s)", async (zone, sends) => {
+    if (!process.env.DATABASE_URL) return
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 11 March already at UTC+14, still 10 March in New York.
+    vi.setSystemTime(new Date('2027-03-10T15:00:00Z'))
+    await prisma.setting.create({ data: { orgId, category: 'church', key: 'timezone', value: zone } })
+    await period('PUBLISHED')
+    await slot(0, {})
+    await open(sends)
+    expect(sendMail).toHaveBeenCalledTimes(sends)
+  })
+
+  withDb('are not recorded as sent when the server fails, and are tried next time', async () => {
+    await period('PUBLISHED')
+    await slot(1, {})
+    failWith({ code: 'EENVELOPE', command: 'RCPT TO', responseCode: 450 })
+    await open(1)
+    expect((await assignments())[0].reminderSentAt).toBeNull()
+    await open(2)
+    expect(sendMail).toHaveBeenCalledTimes(2)
+  })
+
+  withDb('do not retry a refused address until it changes', async () => {
+    await period('PUBLISHED')
+    await slot(1, {})
+    failWith({ code: 'EENVELOPE', command: 'RCPT TO', responseCode: 550 })
+    await open(1)
+    await open(1)
+    expect(sendMail).toHaveBeenCalledTimes(1)
+    await prisma.member.update({ where: { id: memberId }, data: { email: 'fixed@notices.example.com' } })
+    await open(2)
+    expect(sendMail).toHaveBeenCalledTimes(2)
+  })
+
+  withDb('are sent once when two people open the page at once', async () => {
+    await period('PUBLISHED')
+    await slot(1, {})
+    sendMail.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({}), 150)))
+    await Promise.all([open(1), open(1)])
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
+  withDb('are not sent for a read-only church', async () => {
+    await period('PUBLISHED')
+    await slot(1, {})
+    resetPlatformClient({ getState: async () => 'READ_ONLY' } as never)
+    await open()
+    expect(sendMail).not.toHaveBeenCalled()
+  })
+
+  withDb('are not sent to someone who turned email off', async () => {
+    await period('PUBLISHED')
+    await slot(1, {})
+    await optOut()
+    await open()
+    expect(sendMail).not.toHaveBeenCalled()
+    expect((await assignments())[0].reminderSentAt).toBeNull()
+  })
+})
+
+describe('publishing', () => {
+  withDb('tells each person once, however many press it', async () => {
+    await period('DRAFT')
+    await slot(7, {})
+    const statuses = (await Promise.all([publish(), publish()])).map((r) => r.status).sort()
+    expect(statuses).toEqual([200, 409])
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
+  withDb('does not tell again someone already told', async () => {
+    await period('DRAFT')
+    await slot(7, { notifiedAt: day(-1) })
+    expect((await publish()).body.data.notifications).toMatchObject({ sent: 0, notSent: 0 })
+    expect(sendMail).not.toHaveBeenCalled()
+  })
+
+  withDb('is followed by no reminder for the same slot', async () => {
+    await period('DRAFT')
+    await slot(1, {})
+    await publish()
+    await open(1)
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
+  withDb('names who has turned email off, and emails the others', async () => {
+    await period('DRAFT')
+    await slot(7, {})
+    await slot(14, { memberId: secondId })
+    await optOut()
+    const res = await publish()
+    expect(res.body.data.notifications).toMatchObject({ sent: 1, notSent: 0, optedOut: ['Notice One'] })
+    expect(sendMail).toHaveBeenCalledTimes(1)
+    expect((await assignments()).find((a) => a.memberId === memberId)!.notifiedAt).toBeNull()
+  })
+})
+
+describe('assigning into a published period', () => {
+  withDb('does not record a failed notice as given', async () => {
+    await period('PUBLISHED')
+    failWith({ code: 'ECONNECTION' })
+    const res = await assign(await slot(7))
+    expect(res.body.data.notification.sent).toBe(false)
+    expect((await assignments())[0].notifiedAt).toBeNull()
+  })
+
+  withDb('says when the person has turned email off', async () => {
+    await period('PUBLISHED')
+    await optOut()
+    const res = await assign(await slot(7))
+    expect(res.body.data.notification).toEqual({ sent: false, reason: 'Notice One has turned email off.' })
+    expect(sendMail).not.toHaveBeenCalled()
+  })
+})

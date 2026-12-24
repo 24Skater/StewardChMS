@@ -24,8 +24,15 @@ export interface Mail {
   text: string
 }
 
-/** `serverDown` means the next message would fail the same way. */
-export type SendResult = { sent: true } | { sent: false; error: string; serverDown: boolean }
+/**
+ * `serverDown` means the next message would fail the same way. `refused` means
+ * the server will never take this address, so there is no point trying again.
+ */
+export type SendResult =
+  | { sent: true }
+  | { sent: false; error: string; serverDown: boolean; refused?: boolean; optedOut?: boolean }
+
+export type Send = (mail: Mail) => Promise<SendResult>
 
 interface Account {
   source: 'environment' | 'settings'
@@ -99,9 +106,22 @@ function settingsAccount(s: Record<string, unknown>): Account | null {
   }
 }
 
+const environmentHost = (): boolean => Boolean(process.env.EMAIL_SERVER_HOST?.trim())
+
 async function mailAccount(): Promise<Account | null> {
   const settings = await churchSettings()
-  return process.env.EMAIL_SERVER_HOST?.trim() ? environmentAccount(settings) : settingsAccount(settings)
+  return environmentHost() ? environmentAccount(settings) : settingsAccount(settings)
+}
+
+/** Why the environment's account is unusable. It still takes precedence over saved settings. */
+export function emailProblem(): string | null {
+  if (!environmentHost() || environmentAccount({})) return null
+  return 'EMAIL_SERVER_HOST is set on this server without a valid EMAIL_FROM, so email is off and saved settings are not used.'
+}
+
+export function warnIncompleteEmail(): void {
+  const problem = emailProblem()
+  if (problem) console.warn(`[email] ${problem}`)
 }
 
 export async function emailSource(): Promise<'environment' | 'settings' | 'none'> {
@@ -113,90 +133,155 @@ export async function canSendEmail(): Promise<boolean> {
   return process.env.NODE_ENV === 'development' || (await mailAccount()) !== null
 }
 
-function failure(code: string): SendResult {
-  const reasons: Record<string, string> = {
-    EAUTH: 'The mail server refused the username or password.',
-    EENVELOPE: 'The mail server refused the sender or this address.',
-    EMESSAGE: 'The mail server refused this message.',
-    ETIMEDOUT: 'The mail server did not answer in time.',
-  }
-  return {
-    sent: false,
-    error: reasons[code] ?? 'The mail server could not be reached.',
-    serverDown: code !== 'EENVELOPE' && code !== 'EMESSAGE',
-  }
+interface SmtpError {
+  code?: string
+  originalCode?: string
+  command?: string
+  responseCode?: number
+  message?: string
 }
 
-async function deliver(account: Account, mail: Mail & { to: string }): Promise<void> {
-  const transport = nodemailer.createTransport({
+const CERTIFICATE = /CERT|SELF_SIGNED|ALTNAME|certificate/i
+const isCertificate = (error: SmtpError) => CERTIFICATE.test(`${error.originalCode} ${error.message}`)
+const isDropped = (error: SmtpError) =>
+  (error.code === 'ECONNECTION' || error.code === 'ESOCKET') && !isCertificate(error)
+
+const REASONS: Record<string, string> = {
+  EAUTH: 'The mail server refused the username or password.',
+  EMESSAGE: 'The mail server refused this message.',
+  ETIMEDOUT: 'The mail server did not answer in time.',
+  ETLS: 'The mail server would not encrypt the connection, so nothing was sent. Use port 465, or a server that offers STARTTLS.',
+}
+
+function failure(error: SmtpError, mayHaveArrived: boolean): SendResult {
+  const code = error.code ?? 'UNKNOWN'
+  const failed = (reason: string, serverDown = true) => ({ sent: false as const, error: reason, serverDown })
+  if (isCertificate(error)) {
+    return failed("The mail server's security certificate was not accepted, so nothing was sent. Check the server name with your mail provider.")
+  }
+  if (code === 'EENVELOPE') {
+    if (error.command === 'MAIL FROM') return failed('The mail server refused the sender address. Check From Email.')
+    return { ...failed('The mail server refused this address.', false), refused: (error.responseCode ?? 0) >= 500 }
+  }
+  if (mayHaveArrived && isDropped(error)) {
+    return failed('The connection was lost while sending, so this may or may not have arrived.', false)
+  }
+  return failed(REASONS[code] ?? 'The mail server could not be reached.', code !== 'EMESSAGE')
+}
+
+const quiet = () => {}
+
+/** A pooled transport that keeps one connection. `watch` sees what the server says. */
+function createPool(account: Account, watch: (entry: { tnx?: string }, reply: unknown) => void) {
+  return nodemailer.createTransport({
+    pool: true,
+    maxConnections: 1,
+    // The pool's own retry cannot tell whether a message had gone.
+    maxRequeues: 0,
     host: account.host,
     port: account.port,
     secure: account.port === 465,
+    // A password must never cross the network unencrypted.
+    requireTLS: Boolean(account.user),
     // Nodemailer waits minutes by default.
     dnsTimeout: 5_000,
     connectionTimeout: 5_000,
     greetingTimeout: 5_000,
     socketTimeout: 10_000,
     auth: account.user ? { user: account.user, pass: account.pass } : undefined,
+    transactionLog: true,
+    logger: { level: quiet, trace: quiet, debug: watch, info: quiet, warn: quiet, error: quiet, fatal: quiet },
   })
-  let timer: NodeJS.Timeout | undefined
-  // The timeouts above only measure silence; a server that trickles never trips them.
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new Error('deadline'), { code: 'ETIMEDOUT' })), SEND_DEADLINE_MS)
-  })
-  try {
-    await Promise.race([
-      transport.sendMail({
-        from: account.from,
-        replyTo: account.replyTo,
-        to: mail.to,
-        subject: oneLine(mail.subject),
-        text: mail.text,
-      }),
-      deadline,
-    ])
-  } finally {
-    clearTimeout(timer)
-    transport.close()
-  }
 }
 
-/** Sends one plain-text email. A mail server's failure is returned, never thrown. */
-export async function sendEmail(mail: Mail): Promise<SendResult> {
-  const account = await mailAccount()
-  if (!account) {
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`[email:development, not sent]\nTo: ${mail.to}\nSubject: ${mail.subject}\n${mail.text}`)
+/** One connection, reused for every message of a run. */
+function openSession(account: Account) {
+  let bodyRequested = false
+  // Nodemailer's errors do not say whether the message had gone, its transaction log does.
+  const transport = createPool(account, (entry, reply) => {
+    if (entry.tnx === 'server' && String(reply).startsWith('354')) bodyRequested = true
+  })
+
+  async function attempt(mail: Mail): Promise<void> {
+    let timer: NodeJS.Timeout | undefined
+    // The timeouts above only measure silence; a server that trickles never trips them.
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error('deadline'), { code: 'ETIMEDOUT' })), SEND_DEADLINE_MS)
+    })
+    try {
+      await Promise.race([
+        transport.sendMail({
+          from: account.from,
+          replyTo: account.replyTo,
+          to: mail.to,
+          subject: oneLine(mail.subject),
+          text: mail.text,
+        }),
+        deadline,
+      ])
+    } finally {
+      clearTimeout(timer)
     }
-    return { sent: false, error: EMAIL_NOT_SET_UP, serverDown: true }
   }
-  const to = address(mail.to)
-  if (!to) return { sent: false, error: 'This is not a valid email address.', serverDown: false }
-  try {
-    await deliver(account, { ...mail, to })
-    return { sent: true }
-  } catch (error) {
-    const code = (error as { code?: string }).code ?? 'UNKNOWN'
-    // The code only: nodemailer's messages can carry the address.
-    console.error(`[email] Send failed (${code})`)
-    return failure(code)
+
+  async function send(mail: Mail, retry = true): Promise<SendResult> {
+    bodyRequested = false
+    try {
+      await attempt(mail)
+      return { sent: true }
+    } catch (caught) {
+      const error = caught as SmtpError
+      // Never once the server has asked for the message: it may have kept it.
+      if (retry && !bodyRequested && isDropped(error)) return send(mail, false)
+      // The code only: nodemailer's messages can carry the address.
+      console.error(`[email] Send failed (${error.code ?? 'UNKNOWN'})`)
+      return failure(error, bodyRequested)
+    }
   }
+
+  return { send, close: () => transport.close() }
+}
+
+function notSetUp(mail: Mail): SendResult {
+  if (process.env.NODE_ENV === 'development') {
+    console.log(`[email:development, not sent]\nTo: ${mail.to}\nSubject: ${mail.subject}\n${mail.text}`)
+  }
+  return { sent: false, error: EMAIL_NOT_SET_UP, serverDown: true }
 }
 
 /**
- * A sender for one batch. After a failure that would repeat, or once the time is
- * used up, the rest are reported as failed without another wait.
+ * Sends a batch of plain-text emails over one connection. A mail server's failure
+ * is returned, never thrown. After a failure that would repeat, or once the time
+ * is used up, the rest are reported as failed without another wait.
  */
-export function createMailRun(budgetMs: number = RUN_BUDGET_MS): (mail: Mail) => Promise<SendResult> {
+export async function withMailRun<T>(work: (send: Send) => Promise<T>, budgetMs: number = RUN_BUDGET_MS): Promise<T> {
   const deadline = Date.now() + budgetMs
-  let stopped: SendResult | null = null
-  return async (mail) => {
+  let session: ReturnType<typeof openSession> | undefined
+  let stopped: SendResult | undefined
+
+  const send: Send = async (mail) => {
     if (stopped) return stopped
     if (Date.now() > deadline) {
       return { sent: false, error: 'The mail server was too slow, so this was not tried.', serverDown: true }
     }
-    const result = await sendEmail(mail)
+    if (!session) {
+      const account = await mailAccount()
+      if (!account) return notSetUp(mail)
+      session = openSession(account)
+    }
+    const to = address(mail.to)
+    if (!to) return { sent: false, error: 'This is not a valid email address.', serverDown: false, refused: true }
+    const result = await session.send({ ...mail, to })
     if (!result.sent && result.serverDown) stopped = result
     return result
   }
+
+  try {
+    return await work(send)
+  } finally {
+    session?.close()
+  }
 }
+
+/** Sends one plain-text email. */
+export const sendEmail = (mail: Mail): Promise<SendResult> => withMailRun((send) => send(mail))

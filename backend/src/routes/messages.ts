@@ -3,7 +3,7 @@ import { z } from 'zod'
 import prisma from '../lib/prisma.js'
 import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
-import { EMAIL_NOT_SET_UP, SMS_UNAVAILABLE, canSendEmail, createMailRun } from '../lib/mail.js'
+import { EMAIL_NOT_SET_UP, SMS_UNAVAILABLE, canSendEmail, withMailRun, type Send } from '../lib/mail.js'
 import { createAuditLog } from '../lib/audit.js'
 
 // Transaction client type for Prisma $transaction callbacks
@@ -123,10 +123,12 @@ async function prepare(recipient: Recipient, body: string): Promise<{ to: string
   return { error: 'No email contact info available' }
 }
 
-async function processMessageDelivery(messageId: string, subject: string | null, body: string) {
+function processMessageDelivery(messageId: string, subject: string | null, body: string) {
   // In the background, so no time limit: only a failing server stops the run.
-  const send = createMailRun(Infinity)
+  return withMailRun((send) => deliverPending(send, messageId, subject, body), Infinity)
+}
 
+async function deliverPending(send: Send, messageId: string, subject: string | null, body: string) {
   for (const recipient of await pendingRecipients(messageId)) {
     let error: string | null
     try {
@@ -237,7 +239,7 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
     // Audit log
     await createAuditLog({
       actorUserId: userId,
-      action: 'MESSAGE_SENT',
+      action: 'MESSAGE_QUEUED',
       entityType: 'Message',
       entityId: message.id,
       metadata: {

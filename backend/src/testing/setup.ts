@@ -14,3 +14,8 @@ import { TEST_ORG_ID } from './org.js'
  * normal way; this covers only the test's own direct calls.
  */
 enterOrg({ orgId: TEST_ORG_ID, slug: 'test' })
+
+// A developer's own backend/.env must never be what a test sends mail with.
+// Empty rather than deleted: Prisma loads .env for any variable that is absent.
+for (const key of ['HOST', 'PORT', 'USER', 'PASSWORD']) process.env[`EMAIL_SERVER_${key}`] = ''
+process.env.EMAIL_FROM = ''

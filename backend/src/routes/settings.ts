@@ -4,7 +4,7 @@ import prisma from '../lib/prisma.js'
 import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
-import { EMAIL_NOT_SET_UP, emailSource, sendEmail } from '../lib/mail.js'
+import { EMAIL_NOT_SET_UP, emailProblem, emailSource, sendEmail } from '../lib/mail.js'
 import { rootDomain } from '../lib/platform-domain.js'
 
 const router = Router()
@@ -30,6 +30,23 @@ const updateMultipleSettingsSchema = z.object({
   })),
 })
 
+const SENSITIVE_KEYS = ['smtp_password', 'sendgrid_api_key', 'jwt_secret']
+const MASK = '[CONFIGURED]'
+const masked = (key: string, value: unknown) => (SENSITIVE_KEYS.includes(key) ? (value ? MASK : null) : value)
+
+/** A saved password belongs to the server it was typed for. */
+async function forgetPasswordForNewHost(updates: { category: string; key: string; value?: unknown }[]) {
+  const sent = (key: string) => updates.find((u) => u.category === 'email' && u.key === key)?.value
+  const host = sent('smtp_host')
+  const password = sent('smtp_password')
+  if (host === undefined || (password && password !== MASK)) return
+
+  const saved = await prisma.setting.findFirst({ where: { category: 'email', key: 'smtp_host' } })
+  if ((saved?.value ?? '') !== host) {
+    await prisma.setting.deleteMany({ where: { category: 'email', key: 'smtp_password' } })
+  }
+}
+
 // ============================================
 // GET /api/settings
 // Get all settings grouped by category
@@ -47,13 +64,7 @@ router.get('/', async (_req: Request, res: Response) => {
         grouped[setting.category] = {}
       }
       
-      // Mask sensitive values
-      const sensitiveKeys = ['smtp_password', 'sendgrid_api_key', 'jwt_secret']
-      if (sensitiveKeys.includes(setting.key)) {
-        grouped[setting.category][setting.key] = setting.value ? '[CONFIGURED]' : null
-      } else {
-        grouped[setting.category][setting.key] = setting.value
-      }
+      grouped[setting.category][setting.key] = masked(setting.key, setting.value)
     }
 
     res.json(grouped)
@@ -68,7 +79,7 @@ router.get('/', async (_req: Request, res: Response) => {
 // ============================================
 router.get('/email/status', async (_req: Request, res: Response) => {
   try {
-    res.json({ source: await emailSource(), hosted: rootDomain() !== null })
+    res.json({ source: await emailSource(), hosted: rootDomain() !== null, problem: emailProblem() })
   } catch (error) {
     console.error('Email status error:', error)
     res.status(500).json({ error: 'Failed to check email' })
@@ -109,14 +120,8 @@ router.get('/:category', async (req: Request, res: Response) => {
     })
 
     const result: Record<string, unknown> = {}
-    const sensitiveKeys = ['smtp_password', 'sendgrid_api_key', 'jwt_secret']
-    
     for (const setting of settings) {
-      if (sensitiveKeys.includes(setting.key)) {
-        result[setting.key] = setting.value ? '[CONFIGURED]' : null
-      } else {
-        result[setting.key] = setting.value
-      }
+      result[setting.key] = masked(setting.key, setting.value)
     }
 
     res.json(result)
@@ -144,6 +149,7 @@ router.put('/:category/:key', async (req: Request, res: Response) => {
     }
 
     const { value } = parseResult.data
+    await forgetPasswordForNewHost([{ category, key, value }])
 
     const setting = await prisma.setting.upsert({
       where: { org_category_key: { orgId: requireOrgId(), category, key } },
@@ -169,7 +175,7 @@ router.put('/:category/:key', async (req: Request, res: Response) => {
       metadata: { category, key },
     })
 
-    res.json(setting)
+    res.json({ ...setting, value: masked(key, setting.value) })
   } catch (error) {
     console.error('Update setting error:', error)
     res.status(500).json({ error: 'Failed to update setting' })
@@ -193,7 +199,11 @@ router.put('/', async (req: Request, res: Response) => {
 
     // There is nothing to save for an entry with no value, and the column
     // is required, so one of them would otherwise fail the whole request
-    const settings = parseResult.data.settings.filter((s) => s.value !== undefined)
+    // The mask coming back means "unchanged", never a new password
+    const settings = parseResult.data.settings.filter(
+      (s) => s.value !== undefined && !(SENSITIVE_KEYS.includes(s.key) && s.value === MASK)
+    )
+    await forgetPasswordForNewHost(settings)
 
     const results = await Promise.all(
       settings.map((s) =>

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 
 const sendMail = vi.fn()
 const createTransport = vi.fn((_options: unknown) => ({ sendMail, close: vi.fn() }))
@@ -7,7 +8,8 @@ vi.mock('nodemailer', () => ({ default: { createTransport: (o: unknown) => creat
 let rows: { category: string; key: string; value: unknown }[] = []
 vi.mock('./prisma.js', () => ({ default: { setting: { findMany: vi.fn(async () => rows) } } }))
 
-const { EMAIL_NOT_SET_UP, createMailRun, emailSource, sendEmail } = await import('./mail.js')
+const { EMAIL_NOT_SET_UP, emailSource, emailProblem, sendEmail, withMailRun, warnIncompleteEmail } = await import('./mail.js')
+const { default: prisma } = await import('./prisma.js')
 const { runInOrg } = await import('./org-context.js')
 
 const church = <T>(fn: () => Promise<T>) => runInOrg({ orgId: 'org-a', slug: 'grace' }, fn)
@@ -132,20 +134,72 @@ describe('when the mail server fails', () => {
     expect(await result).toMatchObject({ sent: false, serverDown: true })
   })
 
-  it('stops trying after the server fails once', async () => {
+  it('tries a dropped connection once more, then stops trying', async () => {
     sendMail.mockRejectedValue(Object.assign(new Error('down'), { code: 'ECONNECTION' }))
-    const send = createMailRun()
-    const results = await church(async () => [await send(mail), await send(mail)])
-    expect(sendMail).toHaveBeenCalledTimes(1)
+    const results = await church(() => withMailRun(async (send) => [await send(mail), await send(mail)]))
+    expect(sendMail).toHaveBeenCalledTimes(2)
     expect(results[1]).toEqual(results[0])
+  })
+
+  it.each([
+    ['a refused password', { code: 'EAUTH' }, 1],
+    ['a refused sender', { code: 'EENVELOPE', command: 'MAIL FROM', responseCode: 550 }, 1],
+    ['one refused message', { code: 'EMESSAGE' }, 2],
+    ['one refused address', { code: 'EENVELOPE', command: 'RCPT TO', responseCode: 550 }, 2],
+  ])('after %s makes %s attempts for two messages', async (_what, failure, attempts) => {
+    sendMail.mockRejectedValue(Object.assign(new Error('no'), failure))
+    await church(() => withMailRun(async (send) => [await send(mail), await send(mail)]))
+    expect(sendMail).toHaveBeenCalledTimes(attempts)
+  })
+
+  it.each([
+    { code: 'ETLS', originalCode: 'DEPTH_ZERO_SELF_SIGNED_CERT', message: 'self-signed certificate' },
+    { code: 'ESOCKET', originalCode: 'ERR_TLS_CERT_ALTNAME_INVALID', message: 'Hostname does not match' },
+    { code: 'ESOCKET', originalCode: 'CERT_HAS_EXPIRED', message: 'certificate has expired' },
+  ])('says so when the certificate is refused ($originalCode)', async (failure) => {
+    sendMail.mockRejectedValue(Object.assign(new Error(failure.message), failure))
+    const result = await church(() => sendEmail(mail))
+    expect(result).toMatchObject({ sent: false, serverDown: true, error: expect.stringContaining('certificate') })
+    expect(sendMail).toHaveBeenCalledTimes(1)
   })
 
   it('stops when a run has used up its time', async () => {
     vi.useFakeTimers()
-    const send = createMailRun(1000)
-    vi.advanceTimersByTime(1001)
-    expect(await church(() => send(mail))).toMatchObject({ sent: false })
+    const result = await church(() =>
+      withMailRun(async (send) => {
+        vi.advanceTimersByTime(1001)
+        return send(mail)
+      }, 1000)
+    )
+    expect(result).toMatchObject({ sent: false })
     expect(sendMail).not.toHaveBeenCalled()
+  })
+})
+
+describe('an environment that turns email off', () => {
+  const valid = { provider: 'smtp', smtp_host: 'mail.example.org', from_email: 'office@example.org' }
+
+  it('is what the demo example file does', async () => {
+    const file = readFileSync(new URL('../../../docker.env.demo.example', import.meta.url), 'utf8')
+    for (const [, key, value] of file.matchAll(/^(EMAIL_[A-Z_]+)=(.*?)\r?$/gm)) process.env[key] = value
+    rows = settings(valid)
+    expect(await church(() => sendEmail(mail))).toMatchObject({ sent: false, error: EMAIL_NOT_SET_UP })
+    expect(createTransport).not.toHaveBeenCalled()
+  })
+
+  it('is reported when EMAIL_FROM is missing, at startup too', async () => {
+    rows = settings(valid)
+    expect(emailProblem()).toBeNull()
+    process.env.EMAIL_SERVER_HOST = 'mail.example.net'
+    expect(emailProblem()).toContain('EMAIL_FROM')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    warnIncompleteEmail()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('EMAIL_FROM'))
+  })
+
+  it('reads only the email and church settings', async () => {
+    await church(emailSource)
+    expect(prisma.setting.findMany).toHaveBeenLastCalledWith({ where: { category: { in: ['email', 'church'] } } })
   })
 })
 

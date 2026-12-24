@@ -272,6 +272,8 @@ export interface PublishNotifications {
   sent: number
   notSent: number
   reason: string | null
+  /** Names of people who turned email off; not counted in `notSent`. */
+  optedOut?: string[]
 }
 
 export interface AssignNotification {

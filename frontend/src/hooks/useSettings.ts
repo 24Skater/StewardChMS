@@ -97,7 +97,7 @@ export function useEmailStatus() {
   return useQuery({
     queryKey: ['settings', 'email', 'status'],
     queryFn: () =>
-      apiRequest<{ source: 'environment' | 'settings' | 'none'; hosted: boolean }>(
+      apiRequest<{ source: 'environment' | 'settings' | 'none'; hosted: boolean; problem: string | null }>(
         '/settings/email/status'
       ),
   })
