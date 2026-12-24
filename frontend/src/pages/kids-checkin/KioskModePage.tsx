@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { kioskRequest, getKioskToken, activateKiosk, setKioskToken } from '@/lib/api'
+import { kioskRequest, getKioskToken, activateKiosk, setKioskToken, ApiClientError } from '@/lib/api'
 import { Sun, Moon } from 'lucide-react'
 import { useKioskTheme } from '@/hooks/useKioskTheme'
 
@@ -39,6 +39,16 @@ interface CheckInLabel {
   allergies: string | null
   medicalNotes: string | null
   checkedInAt: string
+}
+
+// Families read this screen, so a billing refusal is never shown as it arrives.
+const UNAVAILABLE = 'Check-in is not available right now. Please ask a staff member.'
+
+const isRefused = (err: unknown) => err instanceof ApiClientError && err.status === 402
+
+const kioskError = (err: unknown, fallback: string) => {
+  if (isRefused(err)) return UNAVAILABLE
+  return err instanceof Error ? err.message : fallback
 }
 
 function Label({ data }: { data: CheckInLabel }) {
@@ -108,8 +118,8 @@ export default function KioskModePage() {
       setKioskToken(result.token)
       setKioskReady(true)
       loadOccurrences()
-    } catch {
-      setActivationError('Please log in as staff first, then activate.')
+    } catch (err) {
+      setActivationError(isRefused(err) ? UNAVAILABLE : 'Please log in as staff first, then activate.')
     } finally {
       setActivating(false)
     }
@@ -171,8 +181,8 @@ export default function KioskModePage() {
       }
       setChildren(response.children)
       setStep('select-child')
-    } catch {
-      setError('Unable to find children. Please see a volunteer.')
+    } catch (err) {
+      setError(isRefused(err) ? UNAVAILABLE : 'Unable to find children. Please see a volunteer.')
     } finally {
       setLoading(false)
     }
@@ -212,8 +222,7 @@ export default function KioskModePage() {
       setLabelData(response.label)
       setStep('complete')
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Check-in failed. Please see a volunteer.'
-      setError(errorMessage)
+      setError(kioskError(err, 'Check-in failed. Please see a volunteer.'))
     } finally {
       setLoading(false)
     }
@@ -237,8 +246,7 @@ export default function KioskModePage() {
       setError('')
       setTimeout(resetToStart, 2000)
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Invalid security code'
-      setError(errorMessage)
+      setError(kioskError(err, 'Invalid security code'))
     } finally {
       setLoading(false)
     }
@@ -257,7 +265,7 @@ export default function KioskModePage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {activationError && (
-                <div className="bg-[var(--st-color-danger)]/10 text-[var(--st-color-danger)] p-3 rounded-lg text-center border border-[var(--st-color-danger)]/30">
+                <div role="alert" className="bg-[var(--st-danger)]/10 text-[var(--st-danger)] p-3 rounded-lg text-center border border-[var(--st-danger)]/30">
                   {activationError}
                 </div>
               )}
@@ -292,7 +300,7 @@ export default function KioskModePage() {
         </CardHeader>
         <CardContent className="space-y-6">
           {error && (
-            <div className="bg-[var(--st-color-danger)]/10 text-[var(--st-color-danger)] p-4 rounded-lg text-center text-lg border border-[var(--st-color-danger)]/30">
+            <div role="alert" className="bg-[var(--st-danger)]/10 text-[var(--st-danger)] p-4 rounded-lg text-center text-lg border border-[var(--st-danger)]/30">
               {error}
             </div>
           )}
@@ -364,7 +372,7 @@ export default function KioskModePage() {
                     <div className="text-left">
                       <div className="font-bold">{child.firstName} {child.lastName}</div>
                       {child.allergies && (
-                        <div className="text-sm text-[var(--st-color-danger)]">Allergies</div>
+                        <div className="text-sm text-[var(--st-danger)]">Allergies</div>
                       )}
                     </div>
                   </div>
@@ -406,7 +414,7 @@ export default function KioskModePage() {
                   {selectedOccurrence.event.title}
                 </div>
                 {selectedChild.allergies && (
-                  <div className="bg-[var(--st-color-danger)]/10 text-[var(--st-color-danger)] p-3 rounded-lg text-center border border-[var(--st-color-danger)]/30">
+                  <div className="bg-[var(--st-danger)]/10 text-[var(--st-danger)] p-3 rounded-lg text-center border border-[var(--st-danger)]/30">
                     Allergies: {selectedChild.allergies}
                   </div>
                 )}

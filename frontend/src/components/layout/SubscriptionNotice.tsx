@@ -1,5 +1,13 @@
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useMatch } from 'react-router-dom'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { useMe } from '@/hooks/useAuth'
 import { SUBSCRIPTION_REFUSED_EVENT, type ApiError } from '@/lib/api'
 
@@ -28,9 +36,35 @@ export function ReadOnlyBanner() {
   )
 }
 
-/** Explains a refused request on any page, signed in or not. */
+/** The element focused last outside the notice, to go back to on dismissal. */
+function useLastFocused() {
+  const last = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    // Remembered as it happens: the button that saved is disabled, and so
+    // unfocused, by the time the refusal arrives.
+    const remember = (event: FocusEvent) => {
+      const target = event.target as HTMLElement
+      if (!target.closest('[role="alertdialog"]')) last.current = target
+    }
+    document.addEventListener('focusin', remember)
+    return () => document.removeEventListener('focusin', remember)
+  }, [])
+
+  return last
+}
+
+/**
+ * Explains a refused request on any page, signed in or not. A modal of its own,
+ * because most writes are made from one: anything else over a modal dialog
+ * closes it when clicked or on Escape, and cannot be reached by keyboard.
+ */
 export function WriteRefusedNotice() {
   const [refusal, setRefusal] = useState<ApiError | null>(null)
+  const lastFocused = useLastFocused()
+  // Families read the kiosks: nothing about billing may appear on them.
+  const onCheckin = useMatch('/kids-checkin/kiosk')
+  const onSchedule = useMatch('/kiosk/:token')
 
   useEffect(() => {
     const show = (event: Event) => setRefusal((event as CustomEvent<ApiError>).detail)
@@ -38,22 +72,26 @@ export function WriteRefusedNotice() {
     return () => window.removeEventListener(SUBSCRIPTION_REFUSED_EVENT, show)
   }, [])
 
-  if (!refusal) return null
+  if (!refusal || onCheckin || onSchedule) return null
 
-  // On the body, above dialogs: most writes are made from a modal one, which
-  // hides and disables everything inside the app root.
-  return createPortal(
-    <div
-      role="alert"
-      className="pointer-events-auto fixed bottom-4 left-1/2 z-[10000] flex w-[min(32rem,90vw)] -translate-x-1/2 items-start gap-3 rounded-lg border border-[var(--st-border)] bg-[var(--st-surface)] p-4 text-sm text-[var(--st-fg)] shadow-lg"
-    >
-      <p className="flex-1">
-        {refusal.error} {refusal.billingUrl && <BillingLink href={refusal.billingUrl} />}
-      </p>
-      <button type="button" className="underline" onClick={() => setRefusal(null)}>
-        Dismiss
-      </button>
-    </div>,
-    document.body
+  return (
+    <AlertDialog open onOpenChange={() => setRefusal(null)}>
+      <AlertDialogContent
+        className="pointer-events-auto w-[min(32rem,90vw)] rounded-lg bg-[var(--st-surface)] text-[var(--st-fg)]"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          lastFocused.current?.focus()
+        }}
+      >
+        <AlertDialogTitle>That did not go through</AlertDialogTitle>
+        <AlertDialogDescription className="text-[var(--st-fg)]">
+          {refusal.error}
+        </AlertDialogDescription>
+        {refusal.billingUrl && <BillingLink href={refusal.billingUrl} />}
+        <AlertDialogFooter>
+          <AlertDialogCancel>Dismiss</AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
