@@ -44,11 +44,14 @@ describe('recipients left pending by a process that stopped', () => {
     const fresh = await message(2, 2)
     // An hour old, but 200 recipients can still be going out to a slow server.
     const long = await message(60, 200)
+    // Twenty slow recipients, each tried twice, can take most of an hour.
+    const slow = await message(30, 20)
 
     await failAbandonedRecipients()
 
     expect(await statuses(abandoned.id)).toEqual(['failed', 'failed', 'sent'])
     expect(await statuses(fresh.id)).toEqual(['pending', 'pending', 'sent'])
+    expect((await statuses(slow.id)).filter((s) => s === 'pending')).toHaveLength(20)
     expect((await statuses(long.id)).filter((s) => s === 'pending')).toHaveLength(200)
     const failed = await db.messageRecipient.findFirst({ where: { messageId: abandoned.id, deliveryStatus: 'failed' } })
     expect(failed!.errorMessage).toBe('The server restarted before this was sent.')

@@ -169,7 +169,7 @@ describe('messages to members', () => {
       const rows = await prisma.messageRecipient.findMany({ where: { messageId: id } })
       expect(rows.every((r) => r.deliveryStatus !== 'pending')).toBe(true)
       return rows
-    })
+    }, { timeout: 4000 })
 
   withDb('are refused, and not recorded, when email is not set up', async () => {
     const before = await prisma.message.count()
@@ -239,7 +239,7 @@ describe('messages to members, further', () => {
       const rows = await prisma.messageRecipient.findMany({ where: { messageId: id } })
       expect(rows.every((r) => r.deliveryStatus !== 'pending')).toBe(true)
       return rows
-    })
+    }, { timeout: 4000 })
 
   withDb('leave out someone who turned email off, and say so', async () => {
     configure()
@@ -320,6 +320,23 @@ describe('a saved mail password', () => {
     await saveAll({ smtp_host: 'a.example.org', smtp_password: 'one' })
     await saveAll({ smtp_host: 'b.example.org', smtp_password: 'two' })
     expect(await password()).toBe('two')
+  })
+
+  withDb('is not overwritten by the mask on the single-setting route', async () => {
+    await saveAll({ smtp_host: 'a.example.org', smtp_password: 'one' })
+    const res = await saveOne('smtp_password', '[CONFIGURED]')
+    expect(res.status).toBe(200)
+    expect(await password()).toBe('one')
+  })
+
+  withDb('refuses the same setting twice in one request', async () => {
+    await saveAll({ smtp_host: 'a.example.org', smtp_password: 'one' })
+    const res = await request(app)
+      .put('/api/settings')
+      .set(auth)
+      .send({ settings: ['a.example.org', 'b.example.org'].map((value) => ({ category: 'email', key: 'smtp_host', value })) })
+    expect(res.status).toBe(400)
+    expect((await prisma.setting.findFirst({ where: { ...where, key: 'smtp_host' } }))?.value).toBe('a.example.org')
   })
 
   it.each(['smtp_password', 'sendgrid_api_key'])('is not sent back when %s is saved', async (key) => {

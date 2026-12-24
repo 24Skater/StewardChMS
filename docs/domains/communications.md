@@ -115,10 +115,11 @@ Missing preferences default to opted-in (true). A PUT only needs to include chan
 6. Delivery runs asynchronously (fire-and-forget promise) via `processMessageDelivery()`.
 7. Each pending recipient is emailed in turn over one connection, and the delivery status is updated. A dropped
    connection is retried once, unless the server may already have taken the message. After a failure that would
-   repeat (server unreachable, sign-in refused), the rest are marked failed without another attempt.
+   repeat (server unreachable, sign-in refused), the rest are marked failed as "Not tried" with the reason. A
+   message the server had but never answered for is marked failed as "may or may not have arrived".
    There is no queue: recipients left `pending` by a restart are later marked failed, with "The server
    restarted before this was sent." This waits until no running process could still be sending them
-   (5 minutes plus 35 seconds per recipient of that message), and is checked at startup and every 10 minutes.
+   (5 minutes plus 90 seconds per recipient of that message), and is checked at startup and every 10 minutes.
 
 **Variable substitution** is applied to the message body for each recipient:
 
@@ -186,14 +187,18 @@ PUT /api/members/:id/opt-in
 ## Sending
 
 `backend/src/lib/mail.ts` is the only place email is sent. Messages are plain text. A send gives up after
-15 seconds. A recipient must be a single address, and names and subjects are kept on one line.
+15 seconds, but once the server has the message it gets up to 60 seconds to answer. A request that sends
+several stays within 55 seconds. A recipient must be a single address, and names and subjects are kept on one line.
 
 Schedule publishing and slot assignment record `notifiedAt` only for a delivered notice and tell the person
 who did it how many were not emailed. Notices and reminders skip members who turned email off.
 
 Reminders are sent after the page of a **published** period has loaded, for slots from today on (in the
 church's timezone), inside the calendar's reminder window. Someone told inside that window gets no
-reminder. An address the server refuses for good is not tried again until it changes or the server restarts.
+reminder. Each reminder is claimed in the database before it is sent, so it is not sent twice. The claim is
+given back only if the message certainly did not go: one that may have arrived counts as sent, and a server
+stopped in the middle of a send leaves that reminder unsent. An address whose mailbox does not exist is not
+tried again until it changes or the server restarts.
 
 ---
 

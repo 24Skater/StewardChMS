@@ -27,10 +27,19 @@ export interface Mail {
 /**
  * `serverDown` means the next message would fail the same way. `refused` means
  * the server will never take this address, so there is no point trying again.
+ * `mayHaveArrived` means the server had the message, so sending it again could
+ * deliver it twice.
  */
 export type SendResult =
   | { sent: true }
-  | { sent: false; error: string; serverDown: boolean; refused?: boolean; optedOut?: boolean }
+  | {
+      sent: false
+      error: string
+      serverDown: boolean
+      refused?: boolean
+      optedOut?: boolean
+      mayHaveArrived?: boolean
+    }
 
 export type Send = (mail: Mail) => Promise<SendResult>
 
@@ -45,8 +54,13 @@ interface Account {
 }
 
 const SEND_DEADLINE_MS = 15_000
-// Keeps a request that emails many people inside nginx's 60 seconds.
+// A server that has the message may be slow to say so, while it scans it.
+const BODY_WAIT_MS = 60_000
+// Together these keep a request that emails many people inside nginx's 60 seconds.
 const RUN_BUDGET_MS = 30_000
+const ANSWER_GRACE_MS = 25_000
+/** The longest one message can take: a dropped first try, then a second. */
+export const MAX_SEND_MS = 2 * SEND_DEADLINE_MS + BODY_WAIT_MS
 
 // One address and nothing that could add a second one, or a header.
 const ADDRESS = /^[^\s@<>(),;:"\\[\]]+@[^\s@<>(),;:"\\[\]]+$/
@@ -139,10 +153,17 @@ interface SmtpError {
   command?: string
   responseCode?: number
   message?: string
+  response?: string
 }
 
+// Enhanced status codes that say the mailbox or its domain does not exist.
+const NO_SUCH_MAILBOX = /\b5\.1\.(1|2|3|6|10)\b/
+
 const CERTIFICATE = /CERT|SELF_SIGNED|ALTNAME|certificate/i
-const isCertificate = (error: SmtpError) => CERTIFICATE.test(`${error.originalCode} ${error.message}`)
+// These carry the server's own words, which can mention anything.
+const SERVER_ANSWERS = new Set(['EAUTH', 'EENVELOPE', 'EMESSAGE'])
+const isCertificate = (error: SmtpError) =>
+  !SERVER_ANSWERS.has(error.code ?? '') && CERTIFICATE.test(`${error.originalCode} ${error.message}`)
 const isDropped = (error: SmtpError) =>
   (error.code === 'ECONNECTION' || error.code === 'ESOCKET') && !isCertificate(error)
 
@@ -153,18 +174,29 @@ const REASONS: Record<string, string> = {
   ETLS: 'The mail server would not encrypt the connection, so nothing was sent. Use port 465, or a server that offers STARTTLS.',
 }
 
-function failure(error: SmtpError, mayHaveArrived: boolean): SendResult {
+function failure(error: SmtpError, bodyRequested: boolean): SendResult {
   const code = error.code ?? 'UNKNOWN'
+  const status = error.responseCode ?? 0
   const failed = (reason: string, serverDown = true) => ({ sent: false as const, error: reason, serverDown })
+  // The server had the message and never said what it did with it.
+  if (bodyRequested && status < 400) {
+    const reason = 'No answer came after the message was sent, so this may or may not have arrived.'
+    return { ...failed(reason, false), mayHaveArrived: true }
+  }
   if (isCertificate(error)) {
     return failed("The mail server's security certificate was not accepted, so nothing was sent. Check the server name with your mail provider.")
   }
+  if (status >= 400 && status < 500) {
+    const oneMessage = error.command === 'RCPT TO' || code === 'EMESSAGE'
+    return failed('The mail server could not take this just now. Please try again later.', !oneMessage)
+  }
   if (code === 'EENVELOPE') {
     if (error.command === 'MAIL FROM') return failed('The mail server refused the sender address. Check From Email.')
-    return { ...failed('The mail server refused this address.', false), refused: (error.responseCode ?? 0) >= 500 }
-  }
-  if (mayHaveArrived && isDropped(error)) {
-    return failed('The connection was lost while sending, so this may or may not have arrived.', false)
+    const refused = status >= 500 && NO_SUCH_MAILBOX.test(error.response ?? '')
+    const reason = refused
+      ? 'The mail server refused this address.'
+      : 'The mail server would not send to this address. If this happens for everyone, check From Email.'
+    return { ...failed(reason, false), refused }
   }
   return failed(REASONS[code] ?? 'The mail server could not be reached.', code !== 'EMESSAGE')
 }
@@ -187,7 +219,8 @@ function createPool(account: Account, watch: (entry: { tnx?: string }, reply: un
     dnsTimeout: 5_000,
     connectionTimeout: 5_000,
     greetingTimeout: 5_000,
-    socketTimeout: 10_000,
+    // One limit for every stage. Before the message, the send deadline is shorter.
+    socketTimeout: BODY_WAIT_MS,
     auth: account.user ? { user: account.user, pass: account.pass } : undefined,
     transactionLog: true,
     logger: { level: quiet, trace: quiet, debug: watch, info: quiet, warn: quiet, error: quiet, fatal: quiet },
@@ -195,18 +228,26 @@ function createPool(account: Account, watch: (entry: { tnx?: string }, reply: un
 }
 
 /** One connection, reused for every message of a run. */
-function openSession(account: Account) {
+function openSession(account: Account, answerBy: number) {
   let bodyRequested = false
+  let onBodyRequested = () => {}
   // Nodemailer's errors do not say whether the message had gone, its transaction log does.
   const transport = createPool(account, (entry, reply) => {
-    if (entry.tnx === 'server' && String(reply).startsWith('354')) bodyRequested = true
+    if (entry.tnx !== 'server' || !String(reply).startsWith('354')) return
+    bodyRequested = true
+    onBodyRequested()
   })
 
   async function attempt(mail: Mail): Promise<void> {
     let timer: NodeJS.Timeout | undefined
     // The timeouts above only measure silence; a server that trickles never trips them.
     const deadline = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(Object.assign(new Error('deadline'), { code: 'ETIMEDOUT' })), SEND_DEADLINE_MS)
+      const expireIn = (ms: number) => {
+        clearTimeout(timer)
+        timer = setTimeout(() => reject(Object.assign(new Error('deadline'), { code: 'ETIMEDOUT' })), ms)
+      }
+      expireIn(SEND_DEADLINE_MS)
+      onBodyRequested = () => expireIn(Math.min(BODY_WAIT_MS, answerBy - Date.now()))
     })
     try {
       await Promise.race([
@@ -267,12 +308,18 @@ export async function withMailRun<T>(work: (send: Send) => Promise<T>, budgetMs:
     if (!session) {
       const account = await mailAccount()
       if (!account) return notSetUp(mail)
-      session = openSession(account)
+      session = openSession(account, deadline + ANSWER_GRACE_MS)
     }
     const to = address(mail.to)
     if (!to) return { sent: false, error: 'This is not a valid email address.', serverDown: false, refused: true }
     const result = await session.send({ ...mail, to })
-    if (!result.sent && result.serverDown) stopped = result
+    if (result.sent) return result
+    if (result.serverDown) stopped = { ...result, error: `Not tried, because of an earlier failure: ${result.error}` }
+    // Its connection is still waiting for the answer, so the next message needs another.
+    if (result.mayHaveArrived) {
+      session.close()
+      session = undefined
+    }
     return result
   }
 

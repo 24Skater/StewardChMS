@@ -130,15 +130,55 @@ describe('when the mail server fails', () => {
     vi.useFakeTimers()
     sendMail.mockReturnValue(new Promise(() => {}))
     const result = church(() => sendEmail(mail))
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(await result).toMatchObject({ sent: false, serverDown: true })
+    await vi.advanceTimersByTimeAsync(45_000)
+    const settled = await result
+    expect(settled).toMatchObject({ sent: false, serverDown: true })
+    expect(settled).not.toHaveProperty('mayHaveArrived', true)
   })
 
   it('tries a dropped connection once more, then stops trying', async () => {
     sendMail.mockRejectedValue(Object.assign(new Error('down'), { code: 'ECONNECTION' }))
     const results = await church(() => withMailRun(async (send) => [await send(mail), await send(mail)]))
     expect(sendMail).toHaveBeenCalledTimes(2)
-    expect(results[1]).toEqual(results[0])
+    expect(results[1]).toMatchObject({ sent: false, error: expect.stringContaining('Not tried') })
+  })
+
+  /** A server that asks for the message and then says nothing. */
+  const silentAfterBody = () => {
+    const { logger } = createTransport.mock.calls.at(-1)![0] as { logger: { debug: (e: object, m: string) => void } }
+    logger.debug({ tnx: 'server' }, '354 go ahead')
+    return new Promise(() => {})
+  }
+
+  it('says a message the server has may have arrived, and still tries the next', async () => {
+    vi.useFakeTimers()
+    sendMail.mockImplementationOnce(silentAfterBody)
+    const results = church(() => withMailRun(async (send) => [await send(mail), await send(mail)], Infinity))
+    await vi.advanceTimersByTimeAsync(60_000)
+    const [first, second] = await results
+    expect(first).toMatchObject({ sent: false, serverDown: false, mayHaveArrived: true, error: expect.stringContaining('may or may not have arrived') })
+    expect(second).toEqual({ sent: true })
+  })
+
+  it.each([
+    { code: 'EENVELOPE', command: 'RCPT TO', responseCode: 550, message: '<concert@x.test> refused' },
+    { code: 'EMESSAGE', message: 'rejected: certificate spam' },
+    { code: 'EAUTH', message: 'no certificate of authority' },
+  ])('does not take the word cert in a refusal ($code) for a certificate error', async (failure) => {
+    sendMail.mockRejectedValue(Object.assign(new Error(failure.message), failure))
+    const result = await church(() => sendEmail(mail))
+    expect(!result.sent && result.error).not.toContain('certificate')
+  })
+
+  it.each([
+    { code: 'EENVELOPE', command: 'MAIL FROM', responseCode: 451 },
+    { code: 'ECONNECTION', command: 'CONN', responseCode: 421 },
+    { code: 'EENVELOPE', command: 'RCPT TO', responseCode: 450 },
+  ])('asks to try again later after a temporary $responseCode at $command', async (failure) => {
+    sendMail.mockRejectedValue(Object.assign(new Error('busy'), failure))
+    const result = await church(() => sendEmail(mail))
+    expect(result).toMatchObject({ sent: false, error: expect.stringContaining('try again later') })
+    expect(!result.sent && result.error).not.toContain('From Email')
   })
 
   it.each([

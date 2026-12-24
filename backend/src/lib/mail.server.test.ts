@@ -59,12 +59,16 @@ describe('a real SMTP conversation', () => {
 interface Script {
   rcpt?: string
   drop?: (connection: number, step: 'RCPT' | 'BODY') => boolean
+  /** How long the server takes to answer the end of a message. */
+  bodyDelayMs?: number
+  hangUpBeforeGreeting?: boolean
 }
 
 async function fakeServer(script: Script = {}) {
   const seen = { connections: 0, commands: [] as string[], messages: 0 }
   const server = net.createServer((socket) => {
     const connection = ++seen.connections
+    if (script.hangUpBeforeGreeting) return void socket.end()
     let inBody = false
     let buffer = ''
     const reply = (line: string) => socket.write(`${line}\r\n`)
@@ -78,7 +82,7 @@ async function fakeServer(script: Script = {}) {
         if (line !== '.') return
         inBody = false
         seen.messages += 1
-        if (!dropped('BODY')) reply('250 queued')
+        if (!dropped('BODY')) setTimeout(() => reply('250 queued'), script.bodyDelayMs ?? 0)
         return
       }
       seen.commands.push(line)
@@ -148,7 +152,7 @@ describe('a batch over one connection', () => {
     const fake = await fakeServer({ drop: (_c, step) => step === 'BODY' && ++bodies === 2 })
     const results = await three()
     expect(results.map((r) => r.sent)).toEqual([true, false, true])
-    expect(results[1]).toMatchObject({ error: expect.stringContaining('may or may not have arrived') })
+    expect(results[1]).toMatchObject({ mayHaveArrived: true, error: expect.stringContaining('may or may not have arrived') })
     expect(fake.seen.messages).toBe(3)
     fake.close()
   })
@@ -160,9 +164,25 @@ describe('a batch over one connection', () => {
     fake.close()
   })
 
+  it('waits for a server that takes its time after the message', async () => {
+    const fake = await fakeServer({ bodyDelayMs: 11_000 })
+    expect(await sendEmail(mail)).toEqual({ sent: true })
+    expect(fake.seen.messages).toBe(1)
+    fake.close()
+  }, 20_000)
+
+  it('retries itself only: nodemailer does not requeue', async () => {
+    const fake = await fakeServer({ hangUpBeforeGreeting: true })
+    expect(await sendEmail(mail)).toMatchObject({ sent: false, serverDown: true })
+    expect(fake.seen.connections).toBe(2)
+    fake.close()
+  })
+
   it.each([
-    ['550 no such user', true],
-    ['450 try later', false],
+    ['550 5.1.1 no such user', true],
+    ['553 5.7.1 Sender address rejected: not owned by user', false],
+    ['550 refused', false],
+    ['450 4.2.0 try later', false],
   ])('marks an address refused only for good: %s', async (rcpt, refused) => {
     const fake = await fakeServer({ rcpt })
     const result = await sendEmail(mail)

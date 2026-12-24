@@ -4,12 +4,21 @@ import request from 'supertest'
 import { PrismaClient } from '@prisma/client'
 
 const sendMail = vi.fn()
-vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail, close: vi.fn() }) } }))
+let transportLog: { debug: (entry: object, reply: string) => void }
+vi.mock('nodemailer', () => ({
+  default: {
+    createTransport: (options: { logger: typeof transportLog }) => {
+      transportLog = options.logger
+      return { sendMail, close: vi.fn() }
+    },
+  },
+}))
 
 const { default: app } = await import('../app.js')
 const { signToken } = await import('../lib/auth.js')
 const { TEST_ORG_ID } = await import('../testing/org.js')
 const { resetPlatformClient } = await import('../lib/platform/entitlements.js')
+const { sendDueReminders } = await import('../lib/schedule-mail.js')
 
 const prisma = new PrismaClient()
 const withDb = it.skipIf(!process.env.DATABASE_URL)
@@ -184,10 +193,35 @@ describe('reminders when a period page is opened', () => {
     expect(sendMail).toHaveBeenCalledTimes(2)
   })
 
+  withDb('are not sent again when the server may already have them', async () => {
+    await period('PUBLISHED')
+    await slot(1, {})
+    sendMail.mockImplementation(async () => {
+      transportLog.debug({ tnx: 'server' }, '354 go ahead')
+      throw Object.assign(new Error('closed'), { code: 'ECONNECTION' })
+    })
+    await open(1)
+    for (let again = 0; again < 4; again += 1) await open(1)
+    expect(sendMail).toHaveBeenCalledTimes(1)
+    expect((await assignments())[0].reminderSentAt).not.toBeNull()
+  })
+
+  withDb('are claimed in the database, so a second server with older data sends nothing', async () => {
+    await period('PUBLISHED')
+    await slot(1, {})
+    const stale = await prisma.scheduleSlot.findMany({
+      where: { periodId },
+      include: { assignment: { include: { member: true } } },
+    })
+    await sendDueReminders(stale, 2)
+    await sendDueReminders(stale, 2)
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
   withDb('do not retry a refused address until it changes', async () => {
     await period('PUBLISHED')
     await slot(1, {})
-    failWith({ code: 'EENVELOPE', command: 'RCPT TO', responseCode: 550 })
+    failWith({ code: 'EENVELOPE', command: 'RCPT TO', responseCode: 550, response: '550 5.1.1 no such user' })
     await open(1)
     await open(1)
     expect(sendMail).toHaveBeenCalledTimes(1)

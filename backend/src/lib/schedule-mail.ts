@@ -57,10 +57,27 @@ async function churchToday(): Promise<string> {
   }
 }
 
-// Stops two views of one period from sending the same reminder at once.
-const inFlight = new Set<string>()
 // shortcut: forgotten on restart, so a refused address is then tried once more.
 const refused = new Set<string>()
+
+const markReminded = (id: string, from: null | { not: null }, to: Date | null) =>
+  prisma.slotAssignment.updateMany({ where: { id, reminderSentAt: from }, data: { reminderSentAt: to } })
+
+/**
+ * Claims the reminder in the database before sending, so that no other view or
+ * server sends it too. The claim is given back only if it certainly did not go.
+ */
+async function remind(send: Send, slotDate: Date, assignment: NonNullable<NoticeSlot['assignment']>) {
+  const claim = await markReminded(assignment.id, null, new Date())
+  if (claim.count === 0) return null
+  const release = () => markReminded(assignment.id, { not: null }, null)
+  const result = await emailServingNotice(send, assignment.member, slotDate, 'reminder').catch(async (error) => {
+    await release()
+    throw error
+  })
+  if (!result.sent && !result.mayHaveArrived) await release()
+  return result
+}
 
 /** Reminds those serving from today on. Call only for a published period. */
 export async function sendDueReminders(slots: NoticeSlot[], daysBefore: number): Promise<void> {
@@ -73,22 +90,13 @@ export async function sendDueReminders(slots: NoticeSlot[], daysBefore: number):
     // Someone told inside the reminder window has only just been given the date.
     if (now < opens || (assignment.notifiedAt && assignment.notifiedAt >= opens)) return []
     const key = `${assignment.id}:${assignment.member.email}`
-    return inFlight.has(assignment.id) || refused.has(key) ? [] : [{ slotDate, assignment, key }]
+    return refused.has(key) ? [] : [{ slotDate, assignment, key }]
   })
-  due.forEach(({ assignment }) => inFlight.add(assignment.id))
 
-  try {
-    await withMailRun(async (send) => {
-      for (const { slotDate, assignment, key } of due) {
-        const result = await emailServingNotice(send, assignment.member, slotDate, 'reminder')
-        if (result.sent) {
-          await prisma.slotAssignment.update({ where: { id: assignment.id }, data: { reminderSentAt: new Date() } })
-        } else if (result.refused) {
-          refused.add(key)
-        }
-      }
-    }, Infinity)
-  } finally {
-    due.forEach(({ assignment }) => inFlight.delete(assignment.id))
-  }
+  await withMailRun(async (send) => {
+    for (const { slotDate, assignment, key } of due) {
+      const result = await remind(send, slotDate, assignment)
+      if (result && !result.sent && result.refused) refused.add(key)
+    }
+  }, Infinity)
 }

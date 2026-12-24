@@ -22,12 +22,17 @@ const updateSettingSchema = z.object({
 })
 
 const updateMultipleSettingsSchema = z.object({
-  settings: z.array(z.object({
-    category: z.string(),
-    key: z.string(),
-    // Optional here only: a form field left undefined arrives with no value
-    value: z.unknown().optional(),
-  })),
+  settings: z
+    .array(z.object({
+      category: z.string(),
+      key: z.string(),
+      // Optional here only: a form field left undefined arrives with no value
+      value: z.unknown().optional(),
+    }))
+    .refine(
+      (settings) => new Set(settings.map((s) => JSON.stringify([s.category, s.key]))).size === settings.length,
+      'Each setting may be sent only once.'
+    ),
 })
 
 const SENSITIVE_KEYS = ['smtp_password', 'sendgrid_api_key', 'jwt_secret']
@@ -149,6 +154,12 @@ router.put('/:category/:key', async (req: Request, res: Response) => {
     }
 
     const { value } = parseResult.data
+    // The mask is what this API shows for a saved secret, never a new one.
+    if (SENSITIVE_KEYS.includes(key) && value === MASK) {
+      const saved = await prisma.setting.findFirst({ where: { category, key } })
+      res.json({ category, key, value: masked(key, saved?.value) })
+      return
+    }
     await forgetPasswordForNewHost([{ category, key, value }])
 
     const setting = await prisma.setting.upsert({

@@ -56,7 +56,8 @@ async function notifyAssigned(slots: NoticeSlot[]) {
         optedOut.add(`${assignment.member.firstName} ${assignment.member.lastName}`)
       } else {
         notSent += 1
-        reason = result.error
+        // The first says why; those after it only say they were not tried.
+        reason ??= result.error
       }
     }
   })
