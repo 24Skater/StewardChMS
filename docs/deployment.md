@@ -176,7 +176,7 @@ ADMIN_NAME=System Administrator
 docker compose --env-file docker.env up -d --build
 ```
 
-The `migrate` service runs before backend and frontend start. Startup order is enforced by healthcheck dependencies: `backend` waits for `db` to be healthy, and `frontend` waits for `backend` to be healthy.
+Startup order: `migrate` waits for `db` to be healthy, `backend` waits for `migrate` to finish successfully, and `frontend` waits for `backend` to be healthy. If `migrate` fails, `backend` does not start; `docker compose logs migrate` says why.
 
 **Subsequent starts (no code changes):**
 
@@ -192,9 +192,30 @@ docker compose --env-file docker.env up -d --build
 
 ### Upgrading
 
+#### Upgrade commands
+
+Migrate first, while the old version is still running, and start the new one only when that has succeeded.
+
+With the bundled database:
+
+```bash
+docker compose --env-file docker.env build
+docker compose --env-file docker.env run --rm migrate
+docker compose --env-file docker.env up -d
+```
+
+With your own database container (`docker-compose.existing-db.yml`, which never migrates by itself):
+
+```bash
+docker compose -f docker-compose.existing-db.yml --profile migrate run --rm --build migrate
+docker compose -f docker-compose.existing-db.yml up -d --build
+```
+
+Stop if `migrate` fails: the old version is still running. Use these commands rather than a plain `up -d --build`, which with the bundled database takes the old version down before it finds out that `migrate` failed. No data is lost, but the app stays down until `migrate` succeeds. `P3005 The database schema is not empty` means the database has tables but no migration history, so nothing was changed. Back it up, then [baseline it](https://pris.ly/d/migrate-baseline) before trying again.
+
 **Email is now really sent.** Earlier versions only wrote messages to the server log.
 
-- **Saved mail servers are turned off by this upgrade.** The provider is set to "None" and the rest of the settings are kept. Open **Admin Settings > Email**, check that the server, username and From Email are yours, choose the provider again, save, and press **Send a test email to me**. A server set with the `EMAIL_SERVER_*` variables is not affected. This is a database migration: the bundled `docker compose up` runs it, and other installs must run `prisma migrate deploy` (see [Running Migrations](#running-migrations-in-production)).
+- **Saved mail servers are turned off by this upgrade.** The provider is set to "None" and the rest of the settings are kept. Open **Admin Settings > Email**, check that the server, username and From Email are yours, choose the provider again, save, and press **Send a test email to me**. A server set with the `EMAIL_SERVER_*` variables is not affected. This is a database migration, so follow [the upgrade commands](#upgrade-commands); other installs must run `prisma migrate deploy` (see [Running Migrations](#running-migrations-in-production)).
 - Password reset links, scheduling notices and messages to members now go out through your mail server. With nothing set up, the app says so and records nothing as sent.
 - A username and password are only sent over an encrypted connection: port 465, or a server that offers STARTTLS.
 - Scheduling notices and reminders now respect each member's email switch, on the member's page. Reminders go only for published periods, and never for past dates.
@@ -290,8 +311,8 @@ If you have an existing PostgreSQL container named `stewardchms-db`, use the alt
 docker network create stewardchms-network
 docker network connect stewardchms-network stewardchms-db
 
-# One-time: run migrations and seed
-docker compose -f docker-compose.existing-db.yml --profile migrate up migrate
+# Run migrations and seed. Repeat after every upgrade (see Upgrading).
+docker compose -f docker-compose.existing-db.yml --profile migrate run --rm --build migrate
 
 # Start the app
 docker compose -f docker-compose.existing-db.yml up -d --build

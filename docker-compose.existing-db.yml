@@ -7,11 +7,11 @@
 #    docker network create stewardchms-network
 #    docker network connect stewardchms-network stewardchms-db
 #
-# 2. Run migrations (first time only):
-#    docker-compose -f docker-compose.existing-db.yml --profile migrate up migrate
+# 2. Run migrations, the first time and after every upgrade:
+#    docker compose -f docker-compose.existing-db.yml --profile migrate run --rm --build migrate
 #
-# 3. Start the app:
-#    docker-compose -f docker-compose.existing-db.yml up -d --build
+# 3. Only once that has succeeded, start the app:
+#    docker compose -f docker-compose.existing-db.yml up -d --build
 #
 # 4. Access the app at http://localhost
 #    Login: admin@stewardchms.local / admin123

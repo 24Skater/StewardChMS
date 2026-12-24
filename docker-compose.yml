@@ -28,6 +28,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      # New code must never run against a database that is not migrated yet.
+      migrate:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
       PORT: 3001
