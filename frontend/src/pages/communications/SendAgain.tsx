@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { Checkbox } from '../../components/ui/checkbox'
+import { FormError } from '../../components/ui/form-error'
+import { failureMessage } from '../../lib/failure-message'
 import { useResendMessage } from '../../hooks/useCommunications'
 
 const people = (count: number) => (count === 1 ? '1 person' : `${count} people`)
@@ -52,11 +54,7 @@ export function SendAgain({ messageId, failed, unknown, cannotEmail }: SendAgain
           Sending again to {people(resend.data.sending)}.
         </p>
       )}
-      {resend.error && (
-        <p role="alert" className="text-[var(--st-color-danger)]">
-          {resend.error.message}
-        </p>
-      )}
+      <FormError message={resend.error ? failureMessage(resend.error, resend.error.message) : ''} />
     </div>
   )
 }

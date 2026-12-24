@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import MessageDetailPage from './MessageDetailPage'
+import { ApiClientError } from '../../lib/api'
 
 const mutate = vi.fn()
 let stats = { total: 0, sent: 0, pending: 0, failed: 0, unknown: 0, cannotEmail: 0 }
@@ -103,6 +104,12 @@ describe('sending again from a message', () => {
     resend = { mutate, isPending: false, data: { sending: 1, unknown: 0 }, error: null }
     renderPage(0, 0)
     expect(screen.getByRole('status')).toHaveTextContent('Sending again to 1 person.')
+  })
+
+  it('leaves a subscription refusal to the notice', () => {
+    resend = { mutate, isPending: false, data: undefined, error: new ApiClientError(402, { error: 'Read only.' }) }
+    renderPage(1, 0)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('says why it could not', () => {
