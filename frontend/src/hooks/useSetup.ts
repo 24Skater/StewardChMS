@@ -230,6 +230,8 @@ export function useSetupSummary() {
   return useQuery({
     queryKey: ['setup', 'summary'],
     queryFn: fetchSetupSummary,
+    // The wizard fills its forms from a fresh answer, and waits until it has one.
+    refetchOnMount: 'always',
   })
 }
 

@@ -101,6 +101,7 @@ function SetupWizardPage() {
     isError: summaryError,
     isFetching: summaryFetching,
     isFetchedAfterMount: summaryIsFresh,
+    refetch: refetchSummary,
   } = useSetupSummary()
   // Steps 2 to 4 wait for what the church already has, or continuing would replace it.
   const [prefilled, setPrefilled] = useState(false)
@@ -182,7 +183,7 @@ function SetupWizardPage() {
     if (resuming && !user) navigate('/login', { replace: true, state: { from: { pathname: '/setup' } } })
     // Sign-in would only send them straight back here.
     else if (resuming && !user?.permissions.includes('admin.access')) navigate('/dashboard', { replace: true })
-    else if (summary && summaryIsFresh) {
+    else if (summary && summaryIsFresh && !summaryError) {
       if (!prefilled) {
         step2Form.reset(savedChurch(summary.church))
         step3Form.reset(savedBranding(summary.branding))
@@ -191,7 +192,7 @@ function SetupWizardPage() {
       }
       setCurrentStep(2)
     }
-  }, [needsSaved, resuming, authLoading, user, navigate, summary, summaryIsFresh, prefilled, step2Form, step3Form, step4Form])
+  }, [needsSaved, resuming, authLoading, user, navigate, summary, summaryIsFresh, summaryError, prefilled, step2Form, step3Form, step4Form])
 
   const handleStep1Submit = async (data: Step1Data) => {
     setError(null)
@@ -204,6 +205,8 @@ function SetupWizardPage() {
       // Store token and user
       setToken(result.token)
       setUser(result.user)
+      // Asked for before the token was saved, the answer would be a refusal.
+      void refetchSummary()
       setCurrentStep(2)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create admin account')

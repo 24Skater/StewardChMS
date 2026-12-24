@@ -5,21 +5,22 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import SetupWizardPage from './SetupWizardPage'
 
 let auth: { user: object | null; isLoading: boolean }
+let status: { needsSetup: boolean; hasPrimaryAdmin: boolean }
+const signIn = vi.hoisted(() => ({ setToken: vi.fn(), refetch: vi.fn(), step1: vi.fn() }))
 let summary: { data?: object; isError?: boolean; isFetching?: boolean; isFetchedAfterMount?: boolean }
 const save = vi.hoisted(() => ({ step2: vi.fn(), step3: vi.fn(), step4: vi.fn() }))
 
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ ...auth, setUser: vi.fn(), setToken: vi.fn() }),
+  useAuth: () => ({ ...auth, setUser: vi.fn(), setToken: signIn.setToken }),
 }))
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }))
 vi.mock('@/components/ui/theme-toggle', () => ({ ThemeToggle: () => null }))
 vi.mock('@/hooks/useSetup', () => {
   const mutation = (mutateAsync = vi.fn()) => () => ({ mutateAsync, isPending: false, isIdle: true })
   return {
-    // Step 1 was done before the reload; the rest was not.
-    useSetupStatus: () => ({ data: { needsSetup: true, hasPrimaryAdmin: true }, isLoading: false }),
-    useSetupSummary: () => summary,
-    useSetupStep1: mutation(),
+    useSetupStatus: () => ({ data: status, isLoading: false }),
+    useSetupSummary: () => ({ ...summary, refetch: signIn.refetch }),
+    useSetupStep1: mutation(signIn.step1),
     useSetupStep2: mutation(save.step2),
     useSetupStep3: mutation(save.step3),
     useSetupStep4: mutation(save.step4),
@@ -64,8 +65,26 @@ const working = {
 describe('SetupWizardPage after a reload', () => {
   beforeEach(() => {
     auth = { user: admin, isLoading: false }
+    // Step 1 was done before the reload; the rest was not.
+    status = { needsSetup: true, hasPrimaryAdmin: true }
     summary = { data: {}, isFetchedAfterMount: true }
     vi.clearAllMocks()
+  })
+
+  it('asks for the saved settings again once the new account is signed in', async () => {
+    status.hasPrimaryAdmin = false
+    signIn.step1.mockResolvedValue({ token: 'new-token', user: admin })
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('Full Name'), 'Pat')
+    await user.type(screen.getByLabelText('Email Address'), 'pat@example.org')
+    await user.type(screen.getByLabelText('Password'), 'a-long-password')
+    await user.type(screen.getByLabelText('Confirm Password'), 'a-long-password')
+    await user.click(screen.getByRole('button', { name: /continue|create/i }))
+
+    expect(await screen.findByRole('heading', { name: 'Church Profile' })).toBeInTheDocument()
+    expect(signIn.setToken).toHaveBeenCalledWith('new-token')
+    expect(signIn.refetch.mock.invocationCallOrder[0]).toBeGreaterThan(signIn.setToken.mock.invocationCallOrder[0])
   })
 
   it('saves back what was already there when each step is just continued', async () => {
