@@ -190,13 +190,31 @@ describe('sending a message again', () => {
     expect(sentTo()).toEqual([address(0), address(1), address(2)])
   })
 
-  withDb('keeps to each person’s email switch', async () => {
+  withDb('leaves out whoever cannot be emailed now, until that changes', async () => {
     await prisma.optInPreference.create({ data: { orgId, memberId: ids[0], channel: 'email', isOptedIn: false } })
-    const { id } = await message({ status: 'failed', error: 'x' }, { status: 'failed', error: 'x' })
-    await resend(id)
+    await prisma.member.update({ where: { id: ids[1] }, data: { email: null } })
+    const { id } = await message(
+      { status: 'failed', error: 'x' },
+      { status: 'failed', error: LOST },
+      { status: 'failed', error: 'x' }
+    )
+    const stats = async () => (await request(app).get(`/api/messages/${id}/stats`).set(sender())).body
+    expect(await stats()).toMatchObject({ failed: 3, cannotEmail: 2, unknown: 0 })
+
+    expect((await resend(id, { includeUnknown: true })).body).toEqual({ sending: 1, unknown: 0 })
     const rows = await settled(id)
-    expect(rows[0].errorMessage).toBe('Member opted out of this channel')
-    expect(sentTo()).toEqual([address(1)])
+    expect(rows.map((r) => r.errorMessage)).toEqual(['x', LOST, null])
+    expect(sentTo()).toEqual([address(2)])
+
+    const none = await resend(id, { includeUnknown: true })
+    expect(none.status).toBe(409)
+    expect(none.body.error).toContain('cannot be emailed')
+
+    await prisma.optInPreference.deleteMany({ where: { memberId: ids[0] } })
+    await prisma.member.update({ where: { id: ids[1] }, data: { email: address(1) } })
+    expect(await stats()).toMatchObject({ failed: 2, cannotEmail: 0, unknown: 1 })
+    expect((await resend(id)).body).toEqual({ sending: 1, unknown: 1 })
+    await settled(id)
   })
 
   withDb('needs the same permission and setup as the first send', async () => {

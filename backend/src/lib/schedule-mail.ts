@@ -1,5 +1,6 @@
 import prisma from './prisma.js'
 import { withMailRun, type Send, type SendResult } from './mail.js'
+import { canBeEmailed } from './email-reach.js'
 
 interface Member {
   id: string
@@ -17,6 +18,8 @@ export interface NoticeSlot {
     member: Member
   } | null
 }
+
+type ReachableSlot = NoticeSlot & { assignment: { member: Parameters<typeof canBeEmailed>[0] } | null }
 
 /** Tells one person they are serving, or reminds them, unless they turned email off. */
 export async function emailServingNotice(
@@ -117,10 +120,18 @@ export async function notifyAssigned(slots: NoticeSlot[]) {
   return { sent, notSent, reason, optedOut: [...optedOut], ...lost }
 }
 
-/** The same, for a period already published: dates from today on. */
-export async function notifyUpcoming(slots: NoticeSlot[]) {
+/**
+ * The same, for a period already published: dates from today on, and only those
+ * who can be emailed as things stand now. The page names the others.
+ */
+export async function notifyUpcoming(slots: ReachableSlot[]) {
   const today = await churchToday()
-  return notifyAssigned(slots.filter(({ slotDate }) => calendarDay(slotDate) >= today))
+  return notifyAssigned(
+    slots.filter(
+      ({ slotDate, assignment }) =>
+        calendarDay(slotDate) >= today && assignment && canBeEmailed(assignment.member)
+    )
+  )
 }
 
 /** Reminds those serving from today on. Call only for a published period. */

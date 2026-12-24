@@ -992,6 +992,8 @@ export interface MessageStats {
   total: number
   /** Failed, but the person may have the message: counted within `failed`. */
   unknown?: number
+  /** Failed, and has no address or has email off now: counted within `failed`. */
+  cannotEmail?: number
 }
 
 export async function getMessages(params: MessageSearchParams = {}): Promise<MessageListResponse> {

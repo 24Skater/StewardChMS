@@ -5,11 +5,19 @@ import { useResendMessage } from '../../hooks/useCommunications'
 
 const people = (count: number) => (count === 1 ? '1 person' : `${count} people`)
 
-/** Offers to send again to those a message did not reach. `unknown` is counted within `failed`. */
-export function SendAgain({ messageId, failed, unknown }: { messageId: string; failed: number; unknown: number }) {
+interface SendAgainProps {
+  messageId: string
+  failed: number
+  /** Counted within `failed`, as is `cannotEmail`. */
+  unknown: number
+  cannotEmail: number
+}
+
+/** Offers to send again to those a message did not reach. */
+export function SendAgain({ messageId, failed, unknown, cannotEmail }: SendAgainProps) {
   const [includeUnknown, setIncludeUnknown] = useState(false)
   const resend = useResendMessage(messageId)
-  const notReached = failed - unknown
+  const notReached = failed - unknown - cannotEmail
   const count = notReached + (includeUnknown ? unknown : 0)
 
   return (
@@ -26,9 +34,16 @@ export function SendAgain({ messageId, failed, unknown }: { messageId: string; f
               </label>
             </>
           )}
-          <Button disabled={count === 0 || resend.isPending} onClick={() => resend.mutate(includeUnknown)}>
-            {count === 0 ? 'Send again' : `Send again to ${people(count)}`}
-          </Button>
+          {cannotEmail > 0 && (
+            <p>
+              {people(cannotEmail)} cannot be emailed: there is no email address, or email is turned off.
+            </p>
+          )}
+          {notReached + unknown > 0 && (
+            <Button disabled={count === 0 || resend.isPending} onClick={() => resend.mutate(includeUnknown)}>
+              {count === 0 ? 'Send again' : `Send again to ${people(count)}`}
+            </Button>
+          )}
         </div>
       )}
       {resend.data && (

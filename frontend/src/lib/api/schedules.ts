@@ -129,6 +129,8 @@ export interface SlotAssignment {
   notes: string | null
   notifiedAt: string | null
   reminderSentAt: string | null
+  /** Has an address and email turned on. Sent with the period, not with a single assignment. */
+  canBeEmailed?: boolean
   createdAt: string
   updatedAt: string
 }

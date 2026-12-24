@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import MessageDetailPage from './MessageDetailPage'
 
 const mutate = vi.fn()
-let stats = { total: 0, sent: 0, pending: 0, failed: 0, unknown: 0 }
+let stats = { total: 0, sent: 0, pending: 0, failed: 0, unknown: 0, cannotEmail: 0 }
 let resend: object
 
 vi.mock('../../hooks/useCommunications', () => ({
@@ -18,8 +18,8 @@ vi.mock('../../hooks/useCommunications', () => ({
   useResendMessage: () => resend,
 }))
 
-const renderPage = (failed: number, unknown: number) => {
-  stats = { total: 10, sent: 10 - failed, pending: 0, failed, unknown }
+const renderPage = (failed: number, unknown: number, cannotEmail = 0) => {
+  stats = { total: 10, sent: 10 - failed, pending: 0, failed, unknown, cannotEmail }
   return render(
     <MemoryRouter initialEntries={['/communications/m1']}>
       <Routes>
@@ -60,6 +60,19 @@ describe('sending again from a message', () => {
     expect(button()).toHaveTextContent('Send again to 3 people')
     await userEvent.click(button()!)
     expect(mutate).toHaveBeenCalledWith(true)
+  })
+
+  it('does not count those who cannot be emailed', () => {
+    renderPage(3, 0, 2)
+    expect(screen.getByText('1 person did not get this message.')).toBeInTheDocument()
+    expect(screen.getByText(/2 people cannot be emailed/)).toBeInTheDocument()
+    expect(button()).toHaveTextContent('Send again to 1 person')
+  })
+
+  it('offers nothing to press when nobody can be emailed', () => {
+    renderPage(1, 0, 1)
+    expect(screen.getByText(/1 person cannot be emailed/)).toBeInTheDocument()
+    expect(button()).not.toBeInTheDocument()
   })
 
   it('waits for the tick when only unknown results are left', () => {

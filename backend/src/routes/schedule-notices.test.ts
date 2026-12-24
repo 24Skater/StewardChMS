@@ -328,6 +328,28 @@ describe('sending notices again after publishing', () => {
     expect(sendMail).toHaveBeenCalledTimes(1)
   })
 
+  withDb('leaves out whoever cannot be emailed now, until that changes', async () => {
+    await period('PUBLISHED')
+    await slot(3, {})
+    await slot(4, { memberId: secondId })
+    await prisma.optInPreference.create({ data: { orgId, memberId, channel: 'email', isOptedIn: false } })
+    await prisma.member.update({ where: { id: secondId }, data: { email: null } })
+    const reachable = async () => {
+      const res = await request(app).get(url()).set(auth())
+      return res.body.data.slots.map((s: { assignment: { canBeEmailed: boolean } }) => s.assignment.canBeEmailed)
+    }
+    try {
+      expect(await reachable()).toEqual([false, false])
+      expect((await notify()).body.data.notifications).toEqual({ sent: 0, notSent: 0, reason: null, optedOut: [] })
+      expect(sendMail).not.toHaveBeenCalled()
+    } finally {
+      await prisma.optInPreference.deleteMany({ where: { memberId } })
+      await prisma.member.update({ where: { id: secondId }, data: { email: 'two@notices.example.com' } })
+    }
+    expect(await reachable()).toEqual([true, true])
+    expect((await notify()).body.data.notifications.sent).toBe(2)
+  })
+
   withDb('sends once when two people press it at once', async () => {
     await period('PUBLISHED')
     await slot(3, {})

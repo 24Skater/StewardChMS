@@ -154,10 +154,18 @@ function emailWarningFor(
   return null
 }
 
-/** How many of the dates still to come have nobody told yet. */
-function untoldCount(slots: ScheduleSlotWithAssignment[]): number {
+/** Dates still to come whose person has not been told: those who can be emailed, and the rest by name. */
+function untoldNotices(slots: ScheduleSlotWithAssignment[]) {
   const today = new Date().toLocaleDateString('en-CA')
-  return slots.filter((s) => s.assignment && !s.assignment.notifiedAt && s.slotDate.slice(0, 10) >= today).length
+  let count = 0
+  const unreachable = new Set<string>()
+  for (const { slotDate, assignment } of slots) {
+    if (!assignment || assignment.notifiedAt || slotDate.slice(0, 10) < today) continue
+    if (assignment.canBeEmailed === false) {
+      unreachable.add(`${assignment.member.firstName} ${assignment.member.lastName}`)
+    } else count += 1
+  }
+  return { count, unreachable: [...unreachable] }
 }
 
 function SchedulePeriodPage() {
@@ -243,7 +251,7 @@ function SchedulePeriodPage() {
   )
 
   const isPublished = period.status === 'published'
-  const untold = isPublished ? untoldCount(period.slots) : 0
+  const untold = untoldNotices(isPublished ? period.slots : [])
   const emailed = notifyMutation.data?.notifications.sent
   const sortedSlots = [...period.slots].sort((a, b) => {
     const dateCompare = a.slotDate.localeCompare(b.slotDate)
@@ -345,10 +353,11 @@ function SchedulePeriodPage() {
         </CardContent>
       </Card>
 
-      {untold > 0 && calendarId && periodId && (
+      {untold.count > 0 && calendarId && periodId && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--st-border)] p-4">
           <p className="text-sm text-[var(--st-fg)]">
-            {untold === 1 ? '1 upcoming notice has' : `${untold} upcoming notices have`} not been emailed.
+            {untold.count === 1 ? '1 upcoming notice has' : `${untold.count} upcoming notices have`} not been
+            emailed.
           </p>
           <Button
             variant="outline"
@@ -358,6 +367,12 @@ function SchedulePeriodPage() {
             {notifyMutation.isPending ? 'Emailing...' : 'Email them now'}
           </Button>
         </div>
+      )}
+      {untold.unreachable.length > 0 && (
+        <p className="text-sm text-[var(--st-fg)]">
+          Cannot be emailed: {untold.unreachable.join(', ')}. There is no email address, or email is turned off.
+          Please tell them yourself.
+        </p>
       )}
       {emailed !== undefined && (
         <p role="status" className="text-sm text-[var(--st-fg)]">

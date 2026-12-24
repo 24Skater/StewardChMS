@@ -5,6 +5,7 @@ import { currentOrg, requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
 import { notifyAssigned, notifyUpcoming, sendDueReminders } from '../lib/schedule-mail.js'
+import { canBeEmailed, emailReach } from '../lib/email-reach.js'
 
 const router = Router({ mergeParams: true })
 
@@ -214,7 +215,7 @@ router.get(
             include: {
               assignment: {
                 include: {
-                  member: { select: { id: true, firstName: true, lastName: true, email: true } },
+                  member: { select: { id: true, firstName: true, lastName: true, ...emailReach } },
                   assignedBy: { select: { id: true } },
                 },
               },
@@ -256,7 +257,13 @@ router.get(
               ? {
                   id: slot.assignment.id,
                   memberId: slot.assignment.memberId,
-                  member: slot.assignment.member,
+                  member: {
+                    id: slot.assignment.member.id,
+                    firstName: slot.assignment.member.firstName,
+                    lastName: slot.assignment.member.lastName,
+                    email: slot.assignment.member.email,
+                  },
+                  canBeEmailed: canBeEmailed(slot.assignment.member),
                   assignedById: slot.assignment.assignedById,
                   notifiedAt: slot.assignment.notifiedAt?.toISOString() ?? null,
                   reminderSentAt: slot.assignment.reminderSentAt?.toISOString() ?? null,
@@ -291,7 +298,7 @@ function periodWithPeople(id: string) {
         include: {
           assignment: {
             include: {
-              member: { select: { id: true, firstName: true, lastName: true, email: true } },
+              member: { select: { id: true, firstName: true, lastName: true, ...emailReach } },
             },
           },
         },

@@ -9,10 +9,7 @@ const CUT_OFF = `The server stopped while sending this, so it ${MAY_HAVE_ARRIVED
 // What earlier versions wrote for everyone, including the one they were sending.
 const OLD_RESTART = 'The server restarted before this was sent.'
 
-/** Matches the failed recipients who may have the message after all. */
-export const UNKNOWN_RESULT = {
-  OR: [{ errorMessage: { contains: MAY_HAVE_ARRIVED } }, { errorMessage: OLD_RESTART }],
-}
+/** Whether someone marked failed may have the message after all. */
 export const isUnknownResult = (error: string | null) =>
   error !== null && (error.includes(MAY_HAVE_ARRIVED) || error === OLD_RESTART)
 

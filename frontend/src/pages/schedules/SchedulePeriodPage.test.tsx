@@ -155,6 +155,22 @@ describe('people not yet emailed about a published schedule', () => {
     expect(notify).toHaveBeenCalledWith({ calendarId: 'cal1', periodId: 'per1' })
   })
 
+  it('leave out those who cannot be emailed, and name them', () => {
+    const unreachable = slotFor('b', '2099-01-10T12:00:00.000Z', null)
+    Object.assign(unreachable.assignment, { canBeEmailed: false })
+    show(slotFor('a', '2099-01-03T12:00:00.000Z', null), unreachable)
+    expect(screen.getByText('1 upcoming notice has not been emailed.')).toBeInTheDocument()
+    expect(screen.getByText(/Cannot be emailed: A b\./)).toBeInTheDocument()
+  })
+
+  it('offer no button when nobody left can be emailed', () => {
+    const unreachable = slotFor('b', '2099-01-10T12:00:00.000Z', null)
+    Object.assign(unreachable.assignment, { canBeEmailed: false })
+    show(unreachable)
+    expect(screen.getByText(/Cannot be emailed: A b\./)).toBeInTheDocument()
+    expect(button()).not.toBeInTheDocument()
+  })
+
   it('do not include dates already past', () => {
     show(slotFor('a', '2020-01-03T12:00:00.000Z', null))
     expect(button()).not.toBeInTheDocument()

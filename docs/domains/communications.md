@@ -63,10 +63,11 @@ Only members with an email address are included. The endpoint returns 400 for no
 **GET /api/messages/:id/stats response:**
 
 ```json
-{ "pending": 0, "sent": 42, "failed": 3, "total": 45, "unknown": 1 }
+{ "pending": 0, "sent": 42, "failed": 3, "total": 45, "unknown": 1, "cannotEmail": 1 }
 ```
 
-`unknown` is part of `failed`: those who may have the message after all.
+`unknown` and `cannotEmail` are parts of `failed`: those who may have the message after all, and those who
+have no email address or have email turned off now. Send again leaves the second group out until that changes.
 
 **POST /api/messages/:id/resend** takes `{ "includeUnknown": true }` (default false) and returns
 `{ "sending": 2, "unknown": 1 }`, where `unknown` is how many were left out. It never sends to anyone marked

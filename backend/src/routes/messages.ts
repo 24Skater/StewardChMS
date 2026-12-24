@@ -5,8 +5,9 @@ import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { EMAIL_NOT_SET_UP, SMS_UNAVAILABLE, canSendEmail } from '../lib/mail.js'
 import { deliverMessage } from '../lib/message-delivery.js'
-import { UNKNOWN_RESULT, isUnknownResult } from '../lib/pending-mail.js'
+import { isUnknownResult } from '../lib/pending-mail.js'
 import { createAuditLog } from '../lib/audit.js'
+import { canBeEmailed, emailReach } from '../lib/email-reach.js'
 
 // Transaction client type for Prisma $transaction callbacks
 type TransactionClient = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">
@@ -204,18 +205,40 @@ const resendSchema = z.object({ includeUnknown: z.boolean().optional() })
  * Puts the failed recipients back in the queue and says whose they are. Only
  * those still failed are moved, so a second press finds nothing to move.
  */
-async function requeueFailed(messageId: string, includeUnknown: boolean) {
+/** Those a message did not reach, leaving out whoever cannot be emailed as things stand now. */
+async function sortFailed(messageId: string) {
   const failed = await prisma.messageRecipient.findMany({
     where: { messageId, deliveryStatus: 'failed' },
-    select: { id: true, errorMessage: true },
+    select: { id: true, errorMessage: true, guestContact: true, member: { select: emailReach } },
   })
-  const ids = failed.filter((r) => includeUnknown || !isUnknownResult(r.errorMessage)).map((r) => r.id)
+  const reachable = failed.filter((r) =>
+    r.member ? canBeEmailed(r.member) : Boolean((r.guestContact as { email?: string } | null)?.email)
+  )
+  return {
+    reachable,
+    unknown: reachable.filter((r) => isUnknownResult(r.errorMessage)).length,
+    cannotEmail: failed.length - reachable.length,
+  }
+}
+
+async function requeueFailed(messageId: string, includeUnknown: boolean) {
+  const { reachable, unknown, cannotEmail } = await sortFailed(messageId)
+  const ids = reachable.filter((r) => includeUnknown || !isUnknownResult(r.errorMessage)).map((r) => r.id)
   const moved = await prisma.messageRecipient.updateMany({
     where: { id: { in: ids }, deliveryStatus: 'failed' },
     // The old error stays, so that an unknown result is not forgotten.
     data: { deliveryStatus: 'pending', attemptedAt: new Date() },
   })
-  return { ids, sending: moved.count, unknown: failed.length - ids.length }
+  return { ids, sending: moved.count, unknown: includeUnknown ? 0 : unknown, cannotEmail }
+}
+
+/** Why pressing Send again did nothing. */
+function nothingToSend(unknown: number, cannotEmail: number): string {
+  if (unknown) return 'The only people left may already have this message. To send to them anyway, tick the box first.'
+  if (cannotEmail) {
+    return 'Nothing to send again: those who did not get it cannot be emailed now. They have no email address, or have turned email off.'
+  }
+  return 'Nothing to send again: nobody is marked as failed.'
 }
 
 router.post('/:id/resend', requireAuth, requirePermission('communications.send'), async (req: Request, res: Response) => {
@@ -239,12 +262,9 @@ router.post('/:id/resend', requireAuth, requirePermission('communications.send')
       return
     }
 
-    const { ids, sending, unknown } = await requeueFailed(message.id, parseResult.data.includeUnknown === true)
+    const { ids, sending, unknown, cannotEmail } = await requeueFailed(message.id, parseResult.data.includeUnknown === true)
     if (sending === 0) {
-      const error = unknown
-        ? 'The only people left may already have this message. To send to them anyway, tick the box first.'
-        : 'Nothing to send again: nobody is marked as failed.'
-      res.status(409).json({ error })
+      res.status(409).json({ error: nothingToSend(unknown, cannotEmail) })
       return
     }
 
@@ -445,10 +465,9 @@ router.get('/:id/stats', requireAuth, requirePermission('communications.view'), 
       result.total += s._count
     }
 
-    // Counted within `failed`.
-    result.unknown = await prisma.messageRecipient.count({
-      where: { messageId: id, deliveryStatus: 'failed', ...UNKNOWN_RESULT },
-    })
+    // Both counted within `failed`, and neither is in the other.
+    const { unknown, cannotEmail } = await sortFailed(id)
+    Object.assign(result, { unknown, cannotEmail })
 
     res.json(result)
   } catch (error) {

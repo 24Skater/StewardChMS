@@ -128,7 +128,14 @@ export default function MessageDetailPage() {
         </div>
       )}
 
-      {stats && <SendAgain messageId={message.id} failed={stats.failed} unknown={stats.unknown ?? 0} />}
+      {stats && (
+        <SendAgain
+          messageId={message.id}
+          failed={stats.failed}
+          unknown={stats.unknown ?? 0}
+          cannotEmail={stats.cannotEmail ?? 0}
+        />
+      )}
 
       {/* Recipients */}
       <div className="bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg">
