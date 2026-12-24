@@ -4,8 +4,7 @@ import prisma from '../lib/prisma.js'
 import { currentOrg, requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
-import { withMailRun } from '../lib/mail.js'
-import { emailServingNotice, sendDueReminders, type NoticeSlot } from '../lib/schedule-mail.js'
+import { notifyAssigned, notifyUpcoming, sendDueReminders } from '../lib/schedule-mail.js'
 
 const router = Router({ mergeParams: true })
 
@@ -33,42 +32,6 @@ function findDatesInMonth(year: number, month: number, dayOfWeek: number): Date[
     date.setDate(date.getDate() + 1)
   }
   return dates
-}
-
-// ============================================
-// Helpers: serving notices
-// ============================================
-
-/** Emails everyone not yet told. Only a delivered notice is recorded as one. */
-async function notifyAssigned(slots: NoticeSlot[]) {
-  const delivered: string[] = []
-  const optedOut = new Set<string>()
-  let notSent = 0
-  let reason: string | null = null
-
-  await withMailRun(async (send) => {
-    for (const { slotDate, assignment } of slots) {
-      if (!assignment || assignment.notifiedAt !== null) continue
-      const result = await emailServingNotice(send, assignment.member, slotDate)
-      if (result.sent) {
-        delivered.push(assignment.id)
-      } else if (result.optedOut) {
-        optedOut.add(`${assignment.member.firstName} ${assignment.member.lastName}`)
-      } else {
-        notSent += 1
-        // The first says why; those after it only say they were not tried.
-        reason ??= result.error
-      }
-    }
-  })
-
-  if (delivered.length > 0) {
-    await prisma.slotAssignment.updateMany({
-      where: { id: { in: delivered } },
-      data: { notifiedAt: new Date() },
-    })
-  }
-  return { sent: delivered.length, notSent, reason, optedOut: [...optedOut] }
 }
 
 // ============================================
@@ -317,6 +280,27 @@ router.get(
 )
 
 // ============================================
+// Helper: a period with who is serving, as the notices need it
+// ============================================
+
+function periodWithPeople(id: string) {
+  return prisma.schedulePeriod.findUnique({
+    where: { id },
+    include: {
+      slots: {
+        include: {
+          assignment: {
+            include: {
+              member: { select: { id: true, firstName: true, lastName: true, email: true } },
+            },
+          },
+        },
+      },
+    },
+  })
+}
+
+// ============================================
 // POST /api/ministry-calendars/:calendarId/periods/:id/publish — Publish period
 // ============================================
 
@@ -336,20 +320,7 @@ router.post(
         return
       }
 
-      const period = await prisma.schedulePeriod.findUnique({
-        where: { id },
-        include: {
-          slots: {
-            include: {
-              assignment: {
-                include: {
-                  member: { select: { id: true, firstName: true, lastName: true, email: true } },
-                },
-              },
-            },
-          },
-        },
-      })
+      const period = await periodWithPeople(id)
 
       if (!period || period.calendarId !== calendarId) {
         res.status(404).json({ error: 'Schedule period not found' })
@@ -397,6 +368,38 @@ router.post(
     }
   }
 )
+
+// ============================================
+// POST /api/ministry-calendars/:calendarId/periods/:id/notify — Email those not yet told
+// ============================================
+
+router.post('/:id/notify', requireAuth, requirePermission('schedules.manage'), async (req: Request, res: Response) => {
+  try {
+    const { calendarId, id } = req.params
+    const period = await periodWithPeople(id)
+    if (!period || period.calendarId !== calendarId) {
+      res.status(404).json({ error: 'Schedule period not found' })
+      return
+    }
+    if (period.status !== 'PUBLISHED') {
+      res.status(409).json({ error: 'Publish the period first. Publishing emails the people serving.' })
+      return
+    }
+
+    const notifications = await notifyUpcoming(period.slots)
+    await createAuditLog({
+      actorUserId: req.user?.userId,
+      action: 'schedule_period.notices_resent',
+      entityType: 'SchedulePeriod',
+      entityId: id,
+      metadata: { calendarId, sent: notifications.sent },
+    })
+    res.json({ success: true, data: { notifications } })
+  } catch (error) {
+    console.error('Error sending schedule notices:', error)
+    res.status(500).json({ error: 'Internal server error' })
+  }
+})
 
 // ============================================
 // DELETE /api/ministry-calendars/:calendarId/periods/:id — Delete draft period only

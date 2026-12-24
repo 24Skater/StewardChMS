@@ -3,7 +3,9 @@ import { z } from 'zod'
 import prisma from '../lib/prisma.js'
 import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
-import { EMAIL_NOT_SET_UP, SMS_UNAVAILABLE, canSendEmail, withMailRun, type Send } from '../lib/mail.js'
+import { EMAIL_NOT_SET_UP, SMS_UNAVAILABLE, canSendEmail } from '../lib/mail.js'
+import { deliverMessage } from '../lib/message-delivery.js'
+import { UNKNOWN_RESULT, isUnknownResult } from '../lib/pending-mail.js'
 import { createAuditLog } from '../lib/audit.js'
 
 // Transaction client type for Prisma $transaction callbacks
@@ -74,84 +76,6 @@ function formatMessageResponse(message: {
     createdAt: message.createdAt.toISOString(),
     ...(message.createdByUser && { createdByUser: message.createdByUser }),
     ...(message._count && { _count: message._count }),
-  }
-}
-
-// ============================================
-// Helper: Variable substitution
-// ============================================
-
-function substituteVariables(
-  body: string,
-  member: { firstName: string; lastName: string; email?: string | null }
-): string {
-  return body
-    .replace(/\{\{firstName\}\}/gi, member.firstName)
-    .replace(/\{\{lastName\}\}/gi, member.lastName)
-    .replace(/\{\{email\}\}/gi, member.email || '')
-}
-
-// ============================================
-// Helper: Email the recipients, after the response has gone
-// ============================================
-
-type Recipient = Awaited<ReturnType<typeof pendingRecipients>>[number]
-
-function pendingRecipients(messageId: string) {
-  return prisma.messageRecipient.findMany({
-    where: { messageId, deliveryStatus: 'pending' },
-    include: { member: true },
-  })
-}
-
-/** The address and text for one recipient, or why they get nothing. */
-async function prepare(recipient: Recipient, body: string): Promise<{ to: string; text: string } | { error: string }> {
-  const { member } = recipient
-  if (member) {
-    // Default to opted in if no preference exists
-    const optIn = await prisma.optInPreference.findUnique({
-      where: { memberId_channel: { memberId: member.id, channel: 'email' } },
-    })
-    if (optIn && !optIn.isOptedIn) return { error: 'Member opted out of this channel' }
-    if (member.email) return { to: member.email, text: substituteVariables(body, member) }
-  } else {
-    const guest = recipient.guestContact as { name?: string; email?: string } | null
-    if (guest?.email) {
-      return { to: guest.email, text: guest.name ? body.replace(/\{\{firstName\}\}/gi, guest.name) : body }
-    }
-  }
-  return { error: 'No email contact info available' }
-}
-
-function processMessageDelivery(messageId: string, subject: string | null, body: string) {
-  // In the background, so no time limit: only a failing server stops the run.
-  return withMailRun((send) => deliverPending(send, messageId, subject, body), Infinity)
-}
-
-async function deliverPending(send: Send, messageId: string, subject: string | null, body: string) {
-  for (const recipient of await pendingRecipients(messageId)) {
-    let error: string | null
-    try {
-      const prepared = await prepare(recipient, body)
-      if ('error' in prepared) {
-        error = prepared.error
-      } else {
-        const result = await send({ ...prepared, subject: subject || 'A message from your church' })
-        error = result.sent ? null : result.error
-      }
-    } catch (caught) {
-      console.error(`Error sending to recipient ${recipient.id}:`, caught)
-      error = 'Something went wrong while sending.'
-    }
-
-    await prisma.messageRecipient.update({
-      where: { id: recipient.id },
-      data: {
-        deliveryStatus: error ? 'failed' : 'sent',
-        deliveredAt: error ? null : new Date(),
-        errorMessage: error,
-      },
-    })
   }
 }
 
@@ -251,7 +175,7 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
 
     // Process delivery asynchronously
     // Don't await - let it run in background
-    processMessageDelivery(message.id, message.subject, message.body)
+    deliverMessage(message)
       .catch(err => console.error('Message delivery error:', err))
 
     // Return immediate response
@@ -266,6 +190,74 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
     res.status(201).json(formatMessageResponse(messageWithCount!))
   } catch (error) {
     console.error('Create message error:', error)
+    res.status(500).json({ error: 'Internal server error' })
+  }
+})
+
+// ============================================
+// POST /api/messages/:id/resend - Send again to those who did not get it
+// ============================================
+
+const resendSchema = z.object({ includeUnknown: z.boolean().optional() })
+
+/**
+ * Puts the failed recipients back in the queue and says whose they are. Only
+ * those still failed are moved, so a second press finds nothing to move.
+ */
+async function requeueFailed(messageId: string, includeUnknown: boolean) {
+  const failed = await prisma.messageRecipient.findMany({
+    where: { messageId, deliveryStatus: 'failed' },
+    select: { id: true, errorMessage: true },
+  })
+  const ids = failed.filter((r) => includeUnknown || !isUnknownResult(r.errorMessage)).map((r) => r.id)
+  const moved = await prisma.messageRecipient.updateMany({
+    where: { id: { in: ids }, deliveryStatus: 'failed' },
+    data: { deliveryStatus: 'pending', errorMessage: null, attemptedAt: new Date() },
+  })
+  return { ids, sending: moved.count, unknown: failed.length - ids.length }
+}
+
+router.post('/:id/resend', requireAuth, requirePermission('communications.send'), async (req: Request, res: Response) => {
+  try {
+    const parseResult = resendSchema.safeParse(req.body ?? {})
+    if (!parseResult.success) {
+      res.status(400).json({ error: 'Validation failed', details: parseResult.error.flatten().fieldErrors })
+      return
+    }
+    const message = await prisma.message.findUnique({ where: { id: req.params.id } })
+    if (!message) {
+      res.status(404).json({ error: 'Message not found' })
+      return
+    }
+    if (message.channel === 'sms') {
+      res.status(400).json({ error: SMS_UNAVAILABLE })
+      return
+    }
+    if (!(await canSendEmail())) {
+      res.status(503).json({ error: EMAIL_NOT_SET_UP })
+      return
+    }
+
+    const { ids, sending, unknown } = await requeueFailed(message.id, parseResult.data.includeUnknown === true)
+    if (sending === 0) {
+      const error = unknown
+        ? 'The only people left may already have this message. To send to them anyway, tick the box first.'
+        : 'Nothing to send again: nobody is marked as failed.'
+      res.status(409).json({ error })
+      return
+    }
+
+    await createAuditLog({
+      actorUserId: req.user!.userId,
+      action: 'MESSAGE_RESENT',
+      entityType: 'Message',
+      entityId: message.id,
+      metadata: { recipientCount: sending, includeUnknown: parseResult.data.includeUnknown === true },
+    })
+    deliverMessage(message, ids).catch((err) => console.error('Message delivery error:', err))
+    res.json({ sending, unknown })
+  } catch (error) {
+    console.error('Resend message error:', error)
     res.status(500).json({ error: 'Internal server error' })
   }
 })
@@ -405,7 +397,8 @@ router.get('/:id/recipients', requireAuth, requirePermission('communications.vie
         guestContact: r.guestContact,
         deliveryStatus: r.deliveryStatus,
         deliveredAt: r.deliveredAt?.toISOString() || null,
-        errorMessage: r.errorMessage,
+        // While it is pending this holds a run's own marker, not an error.
+        errorMessage: r.deliveryStatus === 'pending' ? null : r.errorMessage,
         member: r.member,
       })),
       total,
@@ -450,6 +443,11 @@ router.get('/:id/stats', requireAuth, requirePermission('communications.view'), 
       result[s.deliveryStatus as string] = s._count
       result.total += s._count
     }
+
+    // Counted within `failed`.
+    result.unknown = await prisma.messageRecipient.count({
+      where: { messageId: id, deliveryStatus: 'failed', ...UNKNOWN_RESULT },
+    })
 
     res.json(result)
   } catch (error) {

@@ -156,6 +156,8 @@ interface SmtpError {
   response?: string
 }
 
+export const MAY_HAVE_ARRIVED = 'may or may not have arrived'
+
 // Enhanced status codes that say the mailbox or its domain does not exist.
 const NO_SUCH_MAILBOX = /\b5\.1\.(1|2|3|6|10)\b/
 
@@ -180,7 +182,7 @@ function failure(error: SmtpError, bodyRequested: boolean): SendResult {
   const failed = (reason: string, serverDown = true) => ({ sent: false as const, error: reason, serverDown })
   // The server had the message and never said what it did with it.
   if (bodyRequested && status < 400) {
-    const reason = 'No answer came after the message was sent, so this may or may not have arrived.'
+    const reason = `No answer came after the message was sent, so this ${MAY_HAVE_ARRIVED}.`
     return { ...failed(reason, false), mayHaveArrived: true }
   }
   if (isCertificate(error)) {

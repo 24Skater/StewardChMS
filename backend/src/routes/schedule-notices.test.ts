@@ -309,3 +309,73 @@ describe('assigning into a published period', () => {
     expect(sendMail).not.toHaveBeenCalled()
   })
 })
+
+describe('sending notices again after publishing', () => {
+  const notify = () => request(app).post(`${url()}/notify`).set(auth())
+  const told = async () => (await assignments()).map((a) => [a.memberId, a.notifiedAt !== null])
+
+  withDb('goes only to those who were not told', async () => {
+    await period('PUBLISHED')
+    await slot(3, { notifiedAt: day(-1) })
+    await slot(4, { memberId: secondId })
+    const res = await notify()
+    expect(res.status).toBe(200)
+    expect(res.body.data.notifications).toEqual({ sent: 1, notSent: 0, reason: null, optedOut: [] })
+    expect(sendMail).toHaveBeenCalledTimes(1)
+    expect(sendMail.mock.calls[0][0].to).toBe('two@notices.example.com')
+    expect((await told()).every(([, was]) => was)).toBe(true)
+    expect((await notify()).body.data.notifications.sent).toBe(0)
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
+  withDb('sends once when two people press it at once', async () => {
+    await period('PUBLISHED')
+    await slot(3, {})
+    await Promise.all([notify(), notify()])
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
+  withDb('can follow a publish that failed', async () => {
+    await period('DRAFT')
+    await slot(3, {})
+    failWith({ code: 'EAUTH' })
+    expect((await publish()).body.data.notifications.sent).toBe(0)
+    sendMail.mockResolvedValue({})
+    expect((await notify()).body.data.notifications.sent).toBe(1)
+  })
+
+  withDb('does not send again what may have arrived, and says who', async () => {
+    await period('PUBLISHED')
+    await slot(3, {})
+    sendMail.mockImplementation(async () => {
+      transportLog.debug({ tnx: 'server' }, '354 go ahead')
+      throw Object.assign(new Error('closed'), { code: 'ECONNECTION' })
+    })
+    expect((await notify()).body.data.notifications).toMatchObject({ sent: 0, notSent: 0, unknown: ['Notice One'] })
+    await notify()
+    expect(sendMail).toHaveBeenCalledTimes(1)
+  })
+
+  withDb('says nothing about dates already past', async () => {
+    await period('PUBLISHED')
+    await slot(-1, {})
+    expect((await notify()).body.data.notifications.sent).toBe(0)
+    expect(sendMail).not.toHaveBeenCalled()
+  })
+
+  withDb('waits for the period to be published', async () => {
+    await period('DRAFT')
+    await slot(3, {})
+    const res = await notify()
+    expect(res.status).toBe(409)
+    expect(res.body.error).toContain('Publish')
+    expect(sendMail).not.toHaveBeenCalled()
+  })
+
+  withDb('needs permission to manage schedules', async () => {
+    await period('PUBLISHED')
+    const viewer = signToken({ userId: USER.id, email: USER.email, orgId, roles: [], permissions: ['schedules.view'] }).accessToken
+    const res = await request(app).post(`${url()}/notify`).set({ Authorization: `Bearer ${viewer}` })
+    expect(res.status).toBe(403)
+  })
+})

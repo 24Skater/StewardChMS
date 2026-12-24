@@ -135,6 +135,7 @@ Error cases: 404 calendar not found or soft-deleted; 400 Zod validation failure 
 | POST | .../periods | `schedules.manage` | Create period; optionally auto-generate slots |
 | GET | .../periods/:id | `schedules.view` | Get period with slots and assignments; triggers lazy reminders |
 | POST | .../periods/:id/publish | `schedules.manage` | Transition a DRAFT period to PUBLISHED |
+| POST | .../periods/:id/notify | `schedules.manage` | Email those not yet told about a PUBLISHED period |
 | DELETE | .../periods/:id | `schedules.manage` | Delete a DRAFT period |
 
 Create request body:
@@ -145,6 +146,9 @@ Create request body:
 
 POST .../periods/:id/publish sends notification emails to assigned members whose notifiedAt is null,
 then returns `{ "id": "...", "status": "PUBLISHED" }`.
+POST .../periods/:id/notify does the same later, for dates from today on, and the period page offers it as
+**Email them now**. Each notice is claimed in the database before it is sent, so it is not sent twice. One that
+may have arrived counts as sent and is listed by name, to be checked with that person.
 Error cases: 409 if period exists for that month, already published, or attempting to delete a PUBLISHED period.
 
 ### Schedule Slots

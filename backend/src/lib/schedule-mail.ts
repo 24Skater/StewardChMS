@@ -60,23 +60,67 @@ async function churchToday(): Promise<string> {
 // shortcut: forgotten on restart, so a refused address is then tried once more.
 const refused = new Set<string>()
 
-const markReminded = (id: string, from: null | { not: null }, to: Date | null) =>
-  prisma.slotAssignment.updateMany({ where: { id, reminderSentAt: from }, data: { reminderSentAt: to } })
+type Told = 'notifiedAt' | 'reminderSentAt'
+type Assignment = NonNullable<NoticeSlot['assignment']>
+
+const mark = (id: string, field: Told, from: null | { not: null }, to: Date | null) =>
+  prisma.slotAssignment.updateMany({ where: { id, [field]: from }, data: { [field]: to } })
 
 /**
- * Claims the reminder in the database before sending, so that no other view or
+ * Claims the email in the database before sending, so that no other request or
  * server sends it too. The claim is given back only if it certainly did not go.
+ * Returns null if it was already claimed.
  */
-async function remind(send: Send, slotDate: Date, assignment: NonNullable<NoticeSlot['assignment']>) {
-  const claim = await markReminded(assignment.id, null, new Date())
+export async function emailOnce(send: Send, slotDate: Date, assignment: Assignment, field: Told) {
+  const claim = await mark(assignment.id, field, null, new Date())
   if (claim.count === 0) return null
-  const release = () => markReminded(assignment.id, { not: null }, null)
-  const result = await emailServingNotice(send, assignment.member, slotDate, 'reminder').catch(async (error) => {
+  const release = () => mark(assignment.id, field, { not: null }, null)
+  const kind = field === 'notifiedAt' ? 'assigned' : 'reminder'
+  const result = await emailServingNotice(send, assignment.member, slotDate, kind).catch(async (error) => {
     await release()
     throw error
   })
   if (!result.sent && !result.mayHaveArrived) await release()
   return result
+}
+
+const fullName = (member: Member) => `${member.firstName} ${member.lastName}`
+
+/** Emails everyone not yet told. */
+export async function notifyAssigned(slots: NoticeSlot[]) {
+  let sent = 0
+  let notSent = 0
+  let reason: string | null = null
+  const optedOut = new Set<string>()
+  const unknown = new Set<string>()
+
+  await withMailRun(async (send) => {
+    for (const { slotDate, assignment } of slots) {
+      if (!assignment || assignment.notifiedAt !== null) continue
+      const result = await emailOnce(send, slotDate, assignment, 'notifiedAt')
+      if (!result) continue
+      if (result.sent) {
+        sent += 1
+      } else if (result.optedOut) {
+        optedOut.add(fullName(assignment.member))
+      } else if (result.mayHaveArrived) {
+        unknown.add(fullName(assignment.member))
+      } else {
+        notSent += 1
+        // The first says why; those after it only say they were not tried.
+        reason ??= result.error
+      }
+    }
+  })
+
+  const lost = unknown.size > 0 ? { unknown: [...unknown] } : {}
+  return { sent, notSent, reason, optedOut: [...optedOut], ...lost }
+}
+
+/** The same, for a period already published: dates from today on. */
+export async function notifyUpcoming(slots: NoticeSlot[]) {
+  const today = await churchToday()
+  return notifyAssigned(slots.filter(({ slotDate }) => calendarDay(slotDate) >= today))
 }
 
 /** Reminds those serving from today on. Call only for a published period. */
@@ -95,7 +139,7 @@ export async function sendDueReminders(slots: NoticeSlot[], daysBefore: number):
 
   await withMailRun(async (send) => {
     for (const { slotDate, assignment, key } of due) {
-      const result = await remind(send, slotDate, assignment)
+      const result = await emailOnce(send, slotDate, assignment, 'reminderSentAt')
       if (result && !result.sent && result.refused) refused.add(key)
     }
   }, Infinity)

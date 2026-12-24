@@ -1,11 +1,14 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import SchedulePeriodPage from './SchedulePeriodPage'
 import { usePeriod } from '@/hooks/useSchedules'
 import { useMembers } from '@/hooks/useMembers'
 
 let publishResult: unknown
+let notifyResult: unknown
+const notify = vi.fn()
 
 vi.mock('@/hooks/useSchedules', () => {
   const mutation = () => ({ mutateAsync: vi.fn(), isPending: false, isError: false, error: null })
@@ -15,6 +18,7 @@ vi.mock('@/hooks/useSchedules', () => {
     useAssignSlot: mutation,
     useUnassignSlot: mutation,
     usePublishPeriod: () => ({ ...mutation(), data: publishResult }),
+    useNotifyPeriod: () => ({ ...mutation(), mutate: notify, data: notifyResult }),
   }
 })
 
@@ -108,5 +112,58 @@ describe('SchedulePeriodPage', () => {
       'Not emailed because they have turned email off: Ann Lee, Bo Ray. Please tell them yourself.'
     )
     publishResult = undefined
+  })
+})
+
+describe('people not yet emailed about a published schedule', () => {
+  const slotFor = (id: string, slotDate: string, notifiedAt: string | null) => ({
+    id,
+    slotDate,
+    label: '',
+    assignment: { memberId: id, notifiedAt, member: { firstName: 'A', lastName: id } },
+  })
+  const show = (...slots: object[]) => {
+    vi.mocked(usePeriod).mockReturnValue({
+      data: { id: 'per1', year: 2027, month: 1, status: 'published', slots },
+      isLoading: false,
+      error: null,
+    } as never)
+    render(
+      <MemoryRouter initialEntries={['/schedules/cal1/periods/per1']}>
+        <Routes>
+          <Route path="/schedules/:id/periods/:periodId" element={<SchedulePeriodPage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+  }
+  const button = () => screen.queryByRole('button', { name: 'Email them now' })
+
+  beforeEach(() => {
+    notify.mockReset()
+    notifyResult = undefined
+    publishResult = undefined
+  })
+
+  it('are counted, and can be emailed', async () => {
+    show(
+      slotFor('a', '2099-01-03T12:00:00.000Z', null),
+      slotFor('b', '2099-01-10T12:00:00.000Z', null),
+      slotFor('c', '2099-01-17T12:00:00.000Z', '2026-01-01T00:00:00.000Z')
+    )
+    expect(screen.getByText('2 upcoming notices have not been emailed.')).toBeInTheDocument()
+    await userEvent.click(button()!)
+    expect(notify).toHaveBeenCalledWith({ calendarId: 'cal1', periodId: 'per1' })
+  })
+
+  it('do not include dates already past', () => {
+    show(slotFor('a', '2020-01-03T12:00:00.000Z', null))
+    expect(button()).not.toBeInTheDocument()
+  })
+
+  it('are reported after sending', () => {
+    notifyResult = { notifications: { sent: 2, notSent: 0, reason: null, unknown: ['Sam Lee'] } }
+    show(slotFor('a', '2099-01-03T12:00:00.000Z', '2026-01-01T00:00:00.000Z'))
+    expect(screen.getByRole('status')).toHaveTextContent('Emailed 2 notices.')
+    expect(screen.getByRole('alert')).toHaveTextContent('We cannot tell whether these people were emailed: Sam Lee.')
   })
 })

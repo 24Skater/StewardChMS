@@ -7,6 +7,7 @@ import {
   useAssignSlot,
   useUnassignSlot,
   usePublishPeriod,
+  useNotifyPeriod,
 } from '@/hooks/useSchedules'
 import { useMembers } from '@/hooks/useMembers'
 import { Button } from '@/components/ui/button'
@@ -140,6 +141,9 @@ function emailWarningFor(
     const who = published.notSent === 1 ? '1 person was' : `${published.notSent} people were`
     notes.push(`${who} not emailed. ${published.reason}`)
   }
+  if (published?.unknown?.length) {
+    notes.push(`We cannot tell whether these people were emailed: ${published.unknown.join(', ')}.`)
+  }
   if (published?.optedOut?.length) {
     notes.push(`Not emailed because they have turned email off: ${published.optedOut.join(', ')}.`)
   }
@@ -148,6 +152,12 @@ function emailWarningFor(
     return `That person was not emailed. ${assigned.reason} Please tell them yourself.`
   }
   return null
+}
+
+/** How many of the dates still to come have nobody told yet. */
+function untoldCount(slots: ScheduleSlotWithAssignment[]): number {
+  const today = new Date().toLocaleDateString('en-CA')
+  return slots.filter((s) => s.assignment && !s.assignment.notifiedAt && s.slotDate.slice(0, 10) >= today).length
 }
 
 function SchedulePeriodPage() {
@@ -164,6 +174,7 @@ function SchedulePeriodPage() {
   const assignMutation = useAssignSlot()
   const unassignMutation = useUnassignSlot()
   const publishMutation = usePublishPeriod()
+  const notifyMutation = useNotifyPeriod()
 
   // Track slot IDs with conflicts from the most recent assign response
   const [conflictSlotIds, setConflictSlotIds] = useState<Set<string>>(new Set())
@@ -227,11 +238,13 @@ function SchedulePeriodPage() {
   }
 
   const emailWarning = emailWarningFor(
-    publishMutation.data?.notifications,
+    notifyMutation.data?.notifications ?? publishMutation.data?.notifications,
     assignMutation.data?.notification
   )
 
   const isPublished = period.status === 'published'
+  const untold = isPublished ? untoldCount(period.slots) : 0
+  const emailed = notifyMutation.data?.notifications.sent
   const sortedSlots = [...period.slots].sort((a, b) => {
     const dateCompare = a.slotDate.localeCompare(b.slotDate)
     if (dateCompare !== 0) return dateCompare
@@ -332,6 +345,26 @@ function SchedulePeriodPage() {
         </CardContent>
       </Card>
 
+      {untold > 0 && calendarId && periodId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--st-border)] p-4">
+          <p className="text-sm text-[var(--st-fg)]">
+            {untold === 1 ? '1 upcoming notice has' : `${untold} upcoming notices have`} not been emailed.
+          </p>
+          <Button
+            variant="outline"
+            disabled={notifyMutation.isPending}
+            onClick={() => notifyMutation.mutate({ calendarId, periodId })}
+          >
+            {notifyMutation.isPending ? 'Emailing...' : 'Email them now'}
+          </Button>
+        </div>
+      )}
+      {emailed !== undefined && (
+        <p role="status" className="text-sm text-[var(--st-fg)]">
+          Emailed {emailed === 1 ? '1 notice' : `${emailed} notices`}.
+        </p>
+      )}
+
       {/* Emails that did not go out */}
       {emailWarning && (
         <div role="alert" className="rounded-lg border border-red-500/50 bg-red-500/10 p-4">
@@ -340,12 +373,13 @@ function SchedulePeriodPage() {
       )}
 
       {/* Mutation errors */}
-      {(assignMutation.isError || unassignMutation.isError || publishMutation.isError) && (
+      {(assignMutation.isError || unassignMutation.isError || publishMutation.isError || notifyMutation.isError) && (
         <div className="rounded-lg border border-red-500/50 bg-red-500/10 p-4">
           <p className="text-sm text-red-500">
             {assignMutation.error?.message ||
               unassignMutation.error?.message ||
               publishMutation.error?.message ||
+              notifyMutation.error?.message ||
               'An error occurred'}
           </p>
         </div>

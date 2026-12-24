@@ -274,6 +274,8 @@ export interface PublishNotifications {
   reason: string | null
   /** Names of people who turned email off; not counted in `notSent`. */
   optedOut?: string[]
+  /** Names of people who may or may not have been emailed; not counted either way. */
+  unknown?: string[]
 }
 
 export interface AssignNotification {
@@ -297,6 +299,18 @@ export async function publishPeriod(
   return unwrap(
     apiRequest<ApiEnvelope<PublishedPeriod>>(
       `/ministry-calendars/${calendarId}/periods/${periodId}/publish`,
+      { method: 'POST' }
+    )
+  )
+}
+
+export async function notifyPeriod(
+  calendarId: string,
+  periodId: string
+): Promise<{ notifications: PublishNotifications }> {
+  return unwrap(
+    apiRequest<ApiEnvelope<{ notifications: PublishNotifications }>>(
+      `/ministry-calendars/${calendarId}/periods/${periodId}/notify`,
       { method: 'POST' }
     )
   )

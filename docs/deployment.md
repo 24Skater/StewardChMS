@@ -213,6 +213,8 @@ docker compose -f docker-compose.existing-db.yml up -d --build
 
 Stop if `migrate` fails: the old version is still running. Use these commands rather than a plain `up -d --build`, which with the bundled database takes the old version down before it finds out that `migrate` failed. No data is lost, but the app stays down until `migrate` succeeds. `P3005 The database schema is not empty` means the database has tables but no migration history, so nothing was changed. Back it up, then [baseline it](https://pris.ly/d/migrate-baseline) before trying again.
 
+**This version adds a database column** (when each message was last tried), so migrate before starting it, as above.
+
 **Email is now really sent.** Earlier versions only wrote messages to the server log.
 
 - **Saved mail servers are turned off by this upgrade.** The provider is set to "None" and the rest of the settings are kept. Open **Admin Settings > Email**, check that the server, username and From Email are yours, choose the provider again, save, and press **Send a test email to me**. A server set with the `EMAIL_SERVER_*` variables is not affected. This is a database migration, so follow [the upgrade commands](#upgrade-commands); other installs must run `prisma migrate deploy` (see [Running Migrations](#running-migrations-in-production)).
