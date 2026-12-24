@@ -1,6 +1,6 @@
 # Backend Dockerfile
 # Uses tsx for TypeScript execution (matches dev setup)
-FROM node:20-slim
+FROM node:24.24.0-bookworm-slim
 
 # Install OpenSSL and wget for Prisma and healthcheck
 RUN apt-get update -y && apt-get install -y openssl wget && rm -rf /var/lib/apt/lists/*
