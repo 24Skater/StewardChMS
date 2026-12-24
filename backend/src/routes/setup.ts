@@ -45,19 +45,19 @@ const setupStep2Schema = z.object({
   zip: z.string().optional(),
   phone: z.string().optional(),
   website: z.string().url().optional().or(z.literal('')),
-  timezone: z.string().default('America/New_York'),
-  currency: z.string().default('USD'),
+  timezone: z.string().optional(),
+  currency: z.string().optional(),
 })
 
 const setupStep3Schema = z.object({
   logoUrl: z.string().optional(),
   faviconUrl: z.string().optional(),
-  primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default('#2563EB'),
+  primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
   tagline: z.string().optional(),
 })
 
 const setupStep4Schema = z.object({
-  emailProvider: z.enum(['none', 'smtp', 'sendgrid']).default('none'),
+  emailProvider: z.enum(['none', 'smtp', 'sendgrid']).optional(),
   smtpHost: z.string().optional(),
   smtpPort: z.number().optional(),
   smtpUser: z.string().optional(),
@@ -66,6 +66,35 @@ const setupStep4Schema = z.object({
   fromEmail: z.string().email().optional().or(z.literal('')),
   fromName: z.string().optional(),
 })
+
+/** Writes only the fields that came: the wizard can be run again on a working church. */
+async function saveSent(category: string, values: Record<string, string | number | undefined>) {
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) continue
+    const orgId = requireOrgId()
+    await prisma.setting.upsert({
+      where: { org_category_key: { orgId, category, key } },
+      update: { value },
+      create: { orgId, category, key, value },
+    })
+  }
+}
+
+/**
+ * A saved password belongs to the server it was typed for, and must not be sent
+ * to another. Returns false if the new server's password has to be typed.
+ */
+async function settlePassword(data: z.infer<typeof setupStep4Schema>): Promise<boolean> {
+  if (data.smtpHost === undefined || data.smtpPassword) return true
+  const rows = await prisma.setting.findMany({
+    where: { category: 'email', key: { in: ['smtp_host', 'smtp_password'] } },
+  })
+  const saved = Object.fromEntries(rows.map((r) => [r.key, r.value]))
+  if (!saved.smtp_password || String(saved.smtp_host ?? '') === data.smtpHost) return true
+  if (data.emailProvider === 'smtp' && data.smtpUser) return false
+  await prisma.setting.deleteMany({ where: { category: 'email', key: 'smtp_password' } })
+  return true
+}
 
 // ============================================
 // GET /api/setup/status
@@ -344,26 +373,17 @@ router.post('/step2', requireSetupAdmin, async (req: Request, res: Response) => 
     const data = parseResult.data
     const orgId = requireOrgId()
 
-    // Store church profile settings
-    const settings = [
-      { category: 'church', key: 'name', value: data.churchName },
-      { category: 'church', key: 'address', value: data.address || '' },
-      { category: 'church', key: 'city', value: data.city || '' },
-      { category: 'church', key: 'state', value: data.state || '' },
-      { category: 'church', key: 'zip', value: data.zip || '' },
-      { category: 'church', key: 'phone', value: data.phone || '' },
-      { category: 'church', key: 'website', value: data.website || '' },
-      { category: 'church', key: 'timezone', value: data.timezone },
-      { category: 'church', key: 'currency', value: data.currency },
-    ]
-
-    for (const setting of settings) {
-      await prisma.setting.upsert({
-        where: { org_category_key: { orgId: requireOrgId(), category: setting.category, key: setting.key } },
-        update: { value: setting.value },
-        create: { ...setting, orgId: requireOrgId() },
-      })
-    }
+    await saveSent('church', {
+      name: data.churchName,
+      address: data.address,
+      city: data.city,
+      state: data.state,
+      zip: data.zip,
+      phone: data.phone,
+      website: data.website,
+      timezone: data.timezone,
+      currency: data.currency,
+    })
 
     // The organization's own name follows the church's. Step 1 had only the
     // administrator's name to go on, and an organization called "Pastor Dave"
@@ -402,21 +422,12 @@ router.post('/step3', requireSetupAdmin, async (req: Request, res: Response) => 
 
     const data = parseResult.data
 
-    // Store branding settings
-    const settings = [
-      { category: 'branding', key: 'logo_url', value: data.logoUrl || '' },
-      { category: 'branding', key: 'favicon_url', value: data.faviconUrl || '' },
-      { category: 'branding', key: 'primary_color', value: data.primaryColor },
-      { category: 'branding', key: 'tagline', value: data.tagline || '' },
-    ]
-
-    for (const setting of settings) {
-      await prisma.setting.upsert({
-        where: { org_category_key: { orgId: requireOrgId(), category: setting.category, key: setting.key } },
-        update: { value: setting.value },
-        create: { ...setting, orgId: requireOrgId() },
-      })
-    }
+    await saveSent('branding', {
+      logo_url: data.logoUrl,
+      favicon_url: data.faviconUrl,
+      primary_color: data.primaryColor,
+      tagline: data.tagline,
+    })
 
     // Mark step 3 complete
     await prisma.setting.upsert({
@@ -448,25 +459,21 @@ router.post('/step4', requireSetupAdmin, async (req: Request, res: Response) => 
 
     const data = parseResult.data
 
-    // Store email settings
-    const settings = [
-      { category: 'email', key: 'provider', value: data.emailProvider },
-      { category: 'email', key: 'smtp_host', value: data.smtpHost || '' },
-      { category: 'email', key: 'smtp_port', value: data.smtpPort || 587 },
-      { category: 'email', key: 'smtp_user', value: data.smtpUser || '' },
-      { category: 'email', key: 'smtp_password', value: data.smtpPassword || '' },
-      { category: 'email', key: 'sendgrid_api_key', value: data.sendgridApiKey || '' },
-      { category: 'email', key: 'from_email', value: data.fromEmail || '' },
-      { category: 'email', key: 'from_name', value: data.fromName || '' },
-    ]
-
-    for (const setting of settings) {
-      await prisma.setting.upsert({
-        where: { org_category_key: { orgId: requireOrgId(), category: setting.category, key: setting.key } },
-        update: { value: setting.value },
-        create: { ...setting, orgId: requireOrgId() },
-      })
+    if (!(await settlePassword(data))) {
+      res.status(400).json({ error: 'The mail server changed, so enter its password again.' })
+      return
     }
+    await saveSent('email', {
+      provider: data.emailProvider,
+      smtp_host: data.smtpHost,
+      smtp_port: data.smtpPort,
+      smtp_user: data.smtpUser,
+      // A blank secret means "keep it": the wizard is never given the saved one to send back.
+      smtp_password: data.smtpPassword || undefined,
+      sendgrid_api_key: data.sendgridApiKey || undefined,
+      from_email: data.fromEmail,
+      from_name: data.fromName,
+    })
 
     // Mark step 4 complete
     await prisma.setting.upsert({

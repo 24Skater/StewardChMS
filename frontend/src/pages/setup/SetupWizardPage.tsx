@@ -20,6 +20,7 @@ import {
   useCompleteSetup,
   useSetupSummary,
 } from '@/hooks/useSetup'
+import { savedBranding, savedChurch, savedEmail } from './saved-settings'
 
 // Schemas
 const step1Schema = z.object({
@@ -95,7 +96,14 @@ function SetupWizardPage() {
   const [error, setError] = useState<string | null>(null)
 
   const { data: status, isLoading: statusLoading } = useSetupStatus()
-  const { data: summary } = useSetupSummary()
+  const {
+    data: summary,
+    isError: summaryError,
+    isFetching: summaryFetching,
+    isFetchedAfterMount: summaryIsFresh,
+  } = useSetupSummary()
+  // Steps 2 to 4 wait for what the church already has, or continuing would replace it.
+  const [prefilled, setPrefilled] = useState(false)
   const step1Mutation = useSetupStep1()
   const step2Mutation = useSetupStep2()
   const step3Mutation = useSetupStep3()
@@ -111,16 +119,6 @@ function SetupWizardPage() {
       navigate('/login')
     }
   }, [status, navigate])
-
-  // After a reload step 1 is already done and would refuse to run again.
-  const resuming = Boolean(status?.needsSetup && status.hasPrimaryAdmin) && currentStep === 1 && step1Mutation.isIdle
-  useEffect(() => {
-    if (!resuming || authLoading) return
-    if (!user) navigate('/login', { replace: true, state: { from: { pathname: '/setup' } } })
-    else if (user.permissions.includes('admin.access')) setCurrentStep(2)
-    // Sign-in would only send them straight back here.
-    else navigate('/dashboard', { replace: true })
-  }, [resuming, authLoading, user, navigate])
 
   // Step 1 Form
   const step1Form = useForm<Step1Data>({
@@ -174,6 +172,26 @@ function SetupWizardPage() {
   })
 
   const emailProvider = step4Form.watch('emailProvider')
+  const timezone = step2Form.watch('timezone') ?? 'America/New_York'
+
+  // After a reload step 1 is already done and would refuse to run again.
+  const resuming = Boolean(status?.needsSetup && status.hasPrimaryAdmin) && currentStep === 1 && step1Mutation.isIdle
+  const needsSaved = resuming || (currentStep === 2 && !prefilled)
+  useEffect(() => {
+    if (!needsSaved || authLoading) return
+    if (resuming && !user) navigate('/login', { replace: true, state: { from: { pathname: '/setup' } } })
+    // Sign-in would only send them straight back here.
+    else if (resuming && !user?.permissions.includes('admin.access')) navigate('/dashboard', { replace: true })
+    else if (summary && summaryIsFresh) {
+      if (!prefilled) {
+        step2Form.reset(savedChurch(summary.church))
+        step3Form.reset(savedBranding(summary.branding))
+        step4Form.reset(savedEmail(summary.email))
+        setPrefilled(true)
+      }
+      setCurrentStep(2)
+    }
+  }, [needsSaved, resuming, authLoading, user, navigate, summary, summaryIsFresh, prefilled, step2Form, step3Form, step4Form])
 
   const handleStep1Submit = async (data: Step1Data) => {
     setError(null)
@@ -232,10 +250,16 @@ function SetupWizardPage() {
     }
   }
 
-  if (statusLoading || resuming) {
+  if (statusLoading || needsSaved) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--st-bg)]">
-        <div className="text-[var(--st-muted)]">Loading...</div>
+      <div className="min-h-screen flex items-center justify-center bg-[var(--st-bg)] p-4">
+        {needsSaved && summaryError && !summaryFetching ? (
+          <p role="alert" className="text-[var(--st-danger)]">
+            We could not load your saved settings. Reload the page to try again.
+          </p>
+        ) : (
+          <div className="text-[var(--st-muted)]">Loading...</div>
+        )}
       </div>
     )
   }
@@ -470,7 +494,7 @@ function SetupWizardPage() {
                         <SelectValue placeholder="Select timezone" />
                       </SelectTrigger>
                       <SelectContent>
-                        {TIMEZONES.map((tz) => (
+                        {[...new Set([...TIMEZONES, timezone])].map((tz) => (
                           <SelectItem key={tz} value={tz}>{tz}</SelectItem>
                         ))}
                       </SelectContent>
@@ -635,6 +659,9 @@ function SetupWizardPage() {
                           type="password"
                           className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
                         />
+                        {summary?.email?.smtp_password === '[CONFIGURED]' && (
+                          <p className="mt-1 text-sm text-[var(--st-muted)]">Leave blank to keep the saved password.</p>
+                        )}
                       </div>
                     </div>
                   </>
