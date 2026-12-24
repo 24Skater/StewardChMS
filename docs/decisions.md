@@ -155,6 +155,7 @@ Template:
 - Reason: Allows development/testing without real email/SMS services; easy to swap in real providers later
 - Alternatives considered: Mock providers that return success only (no visibility), real providers from start (cost, complexity)
 - Impact: Messages appear in server console during development; production requires implementing real providers (SendGrid, Twilio)
+- Superseded 2026-12-23: the stubs are gone. Email is sent over SMTP (`backend/src/lib/mail.ts`), and SMS is refused until there is a provider
 
 ### Decision 19: Async Message Delivery
 - Date: 2026-01-08

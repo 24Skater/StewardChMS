@@ -5,6 +5,8 @@ import SchedulePeriodPage from './SchedulePeriodPage'
 import { usePeriod } from '@/hooks/useSchedules'
 import { useMembers } from '@/hooks/useMembers'
 
+let publishResult: unknown
+
 vi.mock('@/hooks/useSchedules', () => {
   const mutation = () => ({ mutateAsync: vi.fn(), isPending: false, isError: false, error: null })
   return {
@@ -12,7 +14,7 @@ vi.mock('@/hooks/useSchedules', () => {
     useMinistryCalendar: () => ({ data: { id: 'cal1', shareToken: 'tok123' } }),
     useAssignSlot: mutation,
     useUnassignSlot: mutation,
-    usePublishPeriod: mutation,
+    usePublishPeriod: () => ({ ...mutation(), data: publishResult }),
   }
 })
 
@@ -84,5 +86,27 @@ describe('SchedulePeriodPage', () => {
       'href',
       '/kiosk/tok123?month=2027-01'
     )
+  })
+
+  it('says when people could not be emailed', () => {
+    publishResult = { notifications: { sent: 1, notSent: 2, reason: 'The mail server could not be reached.' } }
+
+    renderPage('published')
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '2 people were not emailed. The mail server could not be reached. Please tell them yourself.'
+    )
+    publishResult = undefined
+  })
+
+  it('names who was left out because they turned email off', () => {
+    publishResult = { notifications: { sent: 1, notSent: 0, reason: null, optedOut: ['Ann Lee', 'Bo Ray'] } }
+
+    renderPage('published')
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Not emailed because they have turned email off: Ann Lee, Bo Ray. Please tell them yourself.'
+    )
+    publishResult = undefined
   })
 })

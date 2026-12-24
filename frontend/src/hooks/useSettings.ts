@@ -93,6 +93,22 @@ export function useBulkUpdateSettings() {
   })
 }
 
+export function useEmailStatus() {
+  return useQuery({
+    queryKey: ['settings', 'email', 'status'],
+    queryFn: () =>
+      apiRequest<{ source: 'environment' | 'settings' | 'none'; hosted: boolean; problem: string | null }>(
+        '/settings/email/status'
+      ),
+  })
+}
+
+export function useSendTestEmail() {
+  return useMutation({
+    mutationFn: () => apiRequest<{ sentTo: string }>('/settings/email/test', { method: 'POST' }),
+  })
+}
+
 export function usePublicBranding() {
   return useQuery({
     queryKey: ['public', 'branding'],

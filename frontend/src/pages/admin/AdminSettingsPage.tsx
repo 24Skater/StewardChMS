@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSettings, useBulkUpdateSettings } from '@/hooks/useSettings'
+import EmailTestPanel from './EmailTestPanel'
 
 // Schemas
 const churchSettingsSchema = z.object({
@@ -167,6 +168,14 @@ function AdminSettingsPage() {
   })
 
   const emailProvider = emailForm.watch('provider')
+  const saved = settings?.email
+  const savedButOff =
+    (saved?.provider ?? 'none') === 'none' && Boolean(saved?.smtp_host || saved?.sendgrid_api_key)
+  // The server forgets the password when the host changes.
+  const needsPasswordAgain =
+    Boolean(saved?.smtp_password) &&
+    emailForm.watch('smtp_host') !== String(saved?.smtp_host || '') &&
+    !emailForm.watch('smtp_password')
 
   const handleChurchSave = async (data: ChurchSettings) => {
     setSaveSuccess(null)
@@ -485,6 +494,7 @@ function AdminSettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <EmailTestPanel savedButOff={savedButOff} />
               <form onSubmit={emailForm.handleSubmit(handleEmailSave)} className="space-y-4">
                 <div>
                   <Label htmlFor="provider" className="text-[var(--st-mutedFg)]">Email Provider</Label>
@@ -543,10 +553,13 @@ function AdminSettingsPage() {
                           type="password"
                           className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
                           placeholder="Leave blank to keep current"
+                          aria-describedby="smtp_password_note"
                         />
-                        {!!settings?.email?.smtp_password && (
-                          <p className="mt-1 text-xs text-[var(--st-muted)]">Password is configured</p>
-                        )}
+                        <p id="smtp_password_note" aria-live="polite" className="mt-1 text-xs text-[var(--st-muted)]">
+                          {needsPasswordAgain
+                            ? 'You changed the server, so enter the password again.'
+                            : !!settings?.email?.smtp_password && 'Password is configured'}
+                        </p>
                       </div>
                     </div>
                   </>
@@ -568,29 +581,28 @@ function AdminSettingsPage() {
                   </div>
                 )}
 
-                {emailProvider !== 'none' && (
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="from_email" className="text-[var(--st-mutedFg)]">From Email</Label>
-                      <Input
-                        {...emailForm.register('from_email')}
-                        id="from_email"
-                        type="email"
-                        className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
-                        placeholder="noreply@yourchurch.org"
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="from_name" className="text-[var(--st-mutedFg)]">From Name</Label>
-                      <Input
-                        {...emailForm.register('from_name')}
-                        id="from_name"
-                        className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
-                        placeholder="Your Church Name"
-                      />
-                    </div>
+                {/* Shown for "None" too: an install-wide mail account uses them */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="from_email" className="text-[var(--st-mutedFg)]">From Email</Label>
+                    <Input
+                      {...emailForm.register('from_email')}
+                      id="from_email"
+                      type="email"
+                      className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
+                      placeholder="noreply@yourchurch.org"
+                    />
                   </div>
-                )}
+                  <div>
+                    <Label htmlFor="from_name" className="text-[var(--st-mutedFg)]">From Name</Label>
+                    <Input
+                      {...emailForm.register('from_name')}
+                      id="from_name"
+                      className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
+                      placeholder="Your Church Name"
+                    />
+                  </div>
+                </div>
 
                 <Button
                   type="submit"

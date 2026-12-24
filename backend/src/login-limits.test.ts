@@ -9,6 +9,15 @@ import bcrypt from 'bcryptjs'
 import { PrismaClient } from '@prisma/client'
 import { TEST_ORG_ID } from './testing/org.js'
 
+// A mail server that accepts everything.
+vi.mock('nodemailer', () => ({
+  default: { createTransport: () => ({ sendMail: async () => ({}), close: () => {} }) },
+}))
+
+// Reset links need a mail account; nothing leaves this process.
+process.env.EMAIL_SERVER_HOST = 'mail.example.net'
+process.env.EMAIL_FROM = 'no-reply@example.net'
+
 const ADMIN = 'limit-admin@example.com'
 const OTHER = 'limit-other@example.com'
 const PASSWORD = 'correct-horse-battery'

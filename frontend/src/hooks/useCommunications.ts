@@ -98,6 +98,8 @@ export function useMessageRecipients(messageId: string, params: RecipientSearchP
     queryKey: ['messageRecipients', messageId, params],
     queryFn: () => getMessageRecipients(messageId, params),
     enabled: !!messageId,
+    // Delivery happens after the send, so keep the list current while viewing
+    refetchInterval: 5000,
   })
 }
 

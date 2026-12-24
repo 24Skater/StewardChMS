@@ -4,7 +4,8 @@ import prisma from '../lib/prisma.js'
 import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
-import { getEmailProvider } from '../providers/messaging/index.js'
+import { withMailRun } from '../lib/mail.js'
+import { emailServingNotice } from '../lib/schedule-mail.js'
 
 const router = Router()
 
@@ -302,23 +303,20 @@ router.post(
       }))
 
       // If the period is already published, send an immediate assignment notification
+      let notification: { sent: boolean; reason: string | null } | undefined
       if (slot.period.status === 'PUBLISHED') {
-        const memberEmail = newAssignment.member.email
-        if (memberEmail) {
-          const emailProvider = getEmailProvider()
-          await emailProvider.send(
-            memberEmail,
-            'You have been scheduled to serve',
-            `Hi ${newAssignment.member.firstName}, you have been scheduled to serve on ${slot.slotDate.toDateString()}. Template: schedule.assigned`
-          )
-        }
+        const result = await withMailRun((send) =>
+          emailServingNotice(send, newAssignment.member, slot.slotDate)
+        )
+        notification = { sent: result.sent, reason: result.sent ? null : result.error }
 
-        // Stamp notifiedAt
-        assignmentNotifiedAt = new Date()
-        await prisma.slotAssignment.update({
-          where: { id: newAssignment.id },
-          data: { notifiedAt: assignmentNotifiedAt },
-        })
+        if (result.sent) {
+          assignmentNotifiedAt = new Date()
+          await prisma.slotAssignment.update({
+            where: { id: newAssignment.id },
+            data: { notifiedAt: assignmentNotifiedAt },
+          })
+        }
       }
 
       res.status(201).json({
@@ -337,6 +335,7 @@ router.post(
             updatedAt: newAssignment.updatedAt.toISOString(),
           },
           conflicts,
+          notification,
         },
       })
     } catch (error) {

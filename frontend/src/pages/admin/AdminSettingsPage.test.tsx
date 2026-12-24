@@ -4,11 +4,13 @@ import AdminSettingsPage from './AdminSettingsPage'
 
 const saveSettings = vi.fn()
 // One stable object: the forms reload whenever this reference changes
-const settings = {}
+const settings: Record<string, Record<string, unknown>> = {}
 
 vi.mock('@/hooks/useSettings', () => ({
   useSettings: () => ({ data: settings, isLoading: false }),
   useBulkUpdateSettings: () => ({ mutateAsync: saveSettings, isPending: false }),
+  useEmailStatus: () => ({ data: undefined }),
+  useSendTestEmail: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 function openSecurityTab() {
@@ -48,5 +50,19 @@ describe('AdminSettingsPage blank security numbers', () => {
     await waitFor(() => expect(saveSettings).toHaveBeenCalled())
     expect(savedValue('password_min_length')).toBe(14)
     expect(savedValue('session_timeout')).toBe(7)
+  })
+})
+
+describe('AdminSettingsPage saved mail password', () => {
+  it('says it has to be entered again once the server is changed', async () => {
+    settings.email = { provider: 'smtp', smtp_host: 'a.example.org', smtp_password: '[CONFIGURED]' }
+    render(<AdminSettingsPage />)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Email' }), { button: 0 })
+    expect(screen.queryByText(/enter the password again/)).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('SMTP Host'), { target: { value: 'b.example.org' } })
+
+    expect(await screen.findByText(/enter the password again/)).toBeInTheDocument()
+    delete settings.email
   })
 })

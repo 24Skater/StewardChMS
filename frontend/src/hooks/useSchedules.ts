@@ -16,6 +16,8 @@ import {
   updateSlot,
   deleteSlot,
   assignSlot,
+  type AssignResult,
+  type PublishedPeriod,
   unassignSlot,
   fetchPublicSchedule,
   type MinistryCalendar,
@@ -223,7 +225,7 @@ export function usePublishPeriod() {
   const queryClient = useQueryClient()
 
   return useMutation<
-    SchedulePeriod,
+    PublishedPeriod,
     ApiClientError,
     { calendarId: string; periodId: string }
   >({
@@ -305,7 +307,7 @@ export function useAssignSlot() {
   const queryClient = useQueryClient()
 
   return useMutation<
-    { assignment: SlotAssignment; conflicts: ConflictInfo[] },
+    AssignResult,
     ApiClientError,
     { id: string; data: AssignSlotInput }
   >({

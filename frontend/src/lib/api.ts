@@ -205,6 +205,8 @@ export async function getMe(): Promise<UserSummary> {
  * you read before you have a session.
  */
 export interface AuthMethods {
+  /** False when this install cannot send email. */
+  email?: boolean
   password: boolean
   sso: boolean
   ssoLabel: string

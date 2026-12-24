@@ -92,14 +92,15 @@ export default function ComposeMessagePage() {
         return
       }
 
-      await sendMutation.mutateAsync({
+      const message = await sendMutation.mutateAsync({
         channel: data.channel,
         subject: data.channel === 'email' ? data.subject : undefined,
         body: data.body,
         target,
       })
 
-      navigate('/communications')
+      // The message's own page shows who it reached and who it did not.
+      navigate(`/communications/${message.id}`)
     } catch (error) {
       console.error('Failed to send message:', error)
       if (error instanceof ApiClientError) {
@@ -133,12 +134,16 @@ export default function ComposeMessagePage() {
             <Button
               type="button"
               variant={channel === 'sms' ? 'default' : 'outline'}
-              onClick={() => setValue('channel', 'sms')}
-              className={channel === 'sms' ? 'bg-[var(--st-primary)] text-[var(--st-fg-on-primary)]' : 'border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]'}
+              disabled
+              aria-describedby="sms-unavailable"
+              className="border-[var(--st-border)] text-[var(--st-fg)]"
             >
               SMS
             </Button>
           </div>
+          <p id="sms-unavailable" className="text-sm text-[var(--st-muted)]">
+            Text messages are not available because this app has no text message service. Use email instead.
+          </p>
         </div>
 
         {/* Template Selection */}
