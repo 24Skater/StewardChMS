@@ -21,12 +21,16 @@ import {
   TableRow,
 } from '../../components/ui/table'
 import { PurchaseOrderItemInput, PurchaseOrderStatus } from '../../lib/api'
+import { FormError } from '../../components/ui/form-error'
+import { failureMessage } from '../../lib/failure-message'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
 }
 
 export default function PurchaseOrderFormPage() {
+  const [itemError, setItemError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const navigate = useNavigate()
   const { data: vendorsData } = useVendors()
   const createMutation = useCreatePurchaseOrder()
@@ -45,9 +49,10 @@ export default function PurchaseOrderFormPage() {
 
   const addItem = () => {
     if (!newDescription || newQuantity <= 0 || newUnitPrice < 0) {
-      alert('Please fill in all item fields')
+      setItemError('Enter a description, a quantity above 0 and a price for the item.')
       return
     }
+    setItemError('')
     setItems([
       ...items,
       {
@@ -73,6 +78,7 @@ export default function PurchaseOrderFormPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setSaveError('')
     try {
       await createMutation.mutateAsync({
         vendorId: vendorId || null,
@@ -85,7 +91,7 @@ export default function PurchaseOrderFormPage() {
       navigate('/purchase-orders')
     } catch (error) {
       console.error('Failed to create purchase order:', error)
-      alert('Failed to create purchase order')
+      setSaveError(failureMessage(error, 'Could not create the purchase order. Check the fields and try again.'))
     }
   }
 
@@ -172,6 +178,7 @@ export default function PurchaseOrderFormPage() {
               </Button>
             </div>
           </div>
+          <FormError message={itemError} />
 
           {/* Items Table */}
           {items.length > 0 && (
@@ -238,6 +245,8 @@ export default function PurchaseOrderFormPage() {
             placeholder="Optional note"
           />
         </div>
+
+        <FormError message={saveError} />
 
         <div className="flex gap-4">
           <Button type="submit" disabled={createMutation.isPending}>

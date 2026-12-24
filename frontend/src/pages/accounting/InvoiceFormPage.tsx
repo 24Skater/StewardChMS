@@ -21,12 +21,16 @@ import {
   TableRow,
 } from '../../components/ui/table'
 import { InvoiceItemInput, InvoiceStatus } from '../../lib/api'
+import { FormError } from '../../components/ui/form-error'
+import { failureMessage } from '../../lib/failure-message'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
 }
 
 export default function InvoiceFormPage() {
+  const [itemError, setItemError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const navigate = useNavigate()
   const { data: vendorsData } = useVendors()
   const createMutation = useCreateInvoice()
@@ -47,9 +51,10 @@ export default function InvoiceFormPage() {
 
   const addItem = () => {
     if (!newDescription || newQuantity <= 0 || newUnitPrice < 0) {
-      alert('Please fill in all item fields')
+      setItemError('Enter a description, a quantity above 0 and a price for the item.')
       return
     }
+    setItemError('')
     setItems([
       ...items,
       {
@@ -75,6 +80,7 @@ export default function InvoiceFormPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setSaveError('')
     try {
       await createMutation.mutateAsync({
         vendorId: vendorId || null,
@@ -89,7 +95,7 @@ export default function InvoiceFormPage() {
       navigate('/invoices')
     } catch (error) {
       console.error('Failed to create invoice:', error)
-      alert('Failed to create invoice')
+      setSaveError(failureMessage(error, 'Could not create the invoice. Check the fields and try again.'))
     }
   }
 
@@ -202,6 +208,7 @@ export default function InvoiceFormPage() {
               </Button>
             </div>
           </div>
+          <FormError message={itemError} />
 
           {/* Items Table */}
           {items.length > 0 && (
@@ -269,6 +276,8 @@ export default function InvoiceFormPage() {
             className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
           />
         </div>
+
+        <FormError message={saveError} />
 
         <div className="flex gap-4">
           <Button type="submit" disabled={createMutation.isPending} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">

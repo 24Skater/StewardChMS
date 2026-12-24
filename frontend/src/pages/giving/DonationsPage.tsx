@@ -21,6 +21,8 @@ import {
 } from '../../components/ui/table'
 import { getDonations } from '@/lib/api'
 import { downloadCSV, generateExportFilename, formatCentsToDollars, formatDate as formatDateExport } from '@/lib/csv'
+import { FormError } from '@/components/ui/form-error'
+import { failureMessage } from '@/lib/failure-message'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -31,6 +33,7 @@ function formatDate(dateStr: string): string {
 }
 
 export default function DonationsPage() {
+  const [exportError, setExportError] = useState('')
   const [page, setPage] = useState(1)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -50,6 +53,7 @@ export default function DonationsPage() {
 
   const handleExport = async () => {
     setIsExporting(true)
+    setExportError('')
     try {
       const allData = await getDonations({
         limit: 10000,
@@ -84,7 +88,7 @@ export default function DonationsPage() {
       downloadCSV(filename, headers, rows)
     } catch (error) {
       console.error('Export failed:', error)
-      alert('Failed to export donations. Please try again.')
+      setExportError(failureMessage(error, 'Could not export donations. Try again.'))
     } finally {
       setIsExporting(false)
     }
@@ -110,9 +114,9 @@ export default function DonationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex justify-between items-center max-md:flex-wrap max-md:gap-3">
         <h1 className="text-2xl font-bold text-[var(--st-fg)]">Donations</h1>
-        <div className="flex gap-3">
+        <div className="flex gap-3 max-md:flex-wrap">
           <Button
             variant="outline"
             onClick={handleExport}
@@ -128,6 +132,8 @@ export default function DonationsPage() {
           </Link>
         </div>
       </div>
+
+      <FormError message={exportError} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-[var(--st-surfaceMuted)] rounded-lg border border-[var(--st-border)]">

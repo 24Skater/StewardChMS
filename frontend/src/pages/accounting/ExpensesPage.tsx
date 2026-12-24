@@ -21,6 +21,8 @@ import {
 } from '../../components/ui/table'
 import { getExpenses } from '@/lib/api'
 import { downloadCSV, generateExportFilename, formatCentsToDollars, formatDate as formatDateExport } from '@/lib/csv'
+import { FormError } from '@/components/ui/form-error'
+import { failureMessage } from '@/lib/failure-message'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -31,6 +33,7 @@ function formatDate(dateStr: string): string {
 }
 
 export default function ExpensesPage() {
+  const [exportError, setExportError] = useState('')
   const [page, setPage] = useState(1)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -53,6 +56,7 @@ export default function ExpensesPage() {
 
   const handleExport = async () => {
     setIsExporting(true)
+    setExportError('')
     try {
       const allData = await getExpenses({
         limit: 10000,
@@ -85,7 +89,7 @@ export default function ExpensesPage() {
       downloadCSV(generateExportFilename('expenses'), headers, rows)
     } catch (error) {
       console.error('Export failed:', error)
-      alert('Failed to export expenses. Please try again.')
+      setExportError(failureMessage(error, 'Could not export expenses. Try again.'))
     } finally {
       setIsExporting(false)
     }
@@ -103,9 +107,9 @@ export default function ExpensesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex justify-between items-center max-md:flex-wrap max-md:gap-3">
         <h1 className="text-2xl font-bold text-[var(--st-fg)]">Expenses</h1>
-        <div className="flex gap-3">
+        <div className="flex gap-3 max-md:flex-wrap">
           <Button
             variant="outline"
             onClick={handleExport}
@@ -121,6 +125,8 @@ export default function ExpensesPage() {
           </Link>
         </div>
       </div>
+
+      <FormError message={exportError} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4 p-4 bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg">

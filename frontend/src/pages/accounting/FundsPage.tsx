@@ -20,8 +20,12 @@ import {
   TableRow,
 } from '../../components/ui/table'
 import { Fund } from '../../lib/api'
+import { FormError } from '../../components/ui/form-error'
+import { failureMessage } from '../../lib/failure-message'
 
 export default function FundsPage() {
+  const [saveError, setSaveError] = useState('')
+  const [deleteError, setDeleteError] = useState('')
   const { data, isLoading, error } = useFunds()
   const createMutation = useCreateFund()
   const updateMutation = useUpdateFund()
@@ -38,6 +42,7 @@ export default function FundsPage() {
   const handleOpenCreate = () => {
     setEditingFund(null)
     setFormData({ name: '', description: '', isRestricted: false })
+    setSaveError('')
     setIsDialogOpen(true)
   }
 
@@ -48,11 +53,13 @@ export default function FundsPage() {
       description: fund.description || '',
       isRestricted: fund.isRestricted,
     })
+    setSaveError('')
     setIsDialogOpen(true)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setSaveError('')
     try {
       const payload = {
         name: formData.name,
@@ -68,17 +75,18 @@ export default function FundsPage() {
       setIsDialogOpen(false)
     } catch (error) {
       console.error('Failed to save fund:', error)
-      alert('Failed to save fund')
+      setSaveError(failureMessage(error, 'Could not save the fund. Check the fields and try again.'))
     }
   }
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this fund?')) {
+      setDeleteError('')
       try {
         await deleteMutation.mutateAsync(id)
       } catch (error) {
         console.error('Failed to delete fund:', error)
-        alert('Cannot delete fund with existing transactions')
+        setDeleteError(failureMessage(error, 'Could not delete the fund. Try again.'))
       }
     }
   }
@@ -127,6 +135,8 @@ export default function FundsPage() {
                 />
                 <Label htmlFor="isRestricted" className="text-[var(--st-fg)]">Restricted Fund</Label>
               </div>
+              <FormError message={saveError} />
+
               <div className="flex gap-2 justify-end">
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-[var(--st-border)] text-[var(--st-fg)]">
                   Cancel
@@ -139,6 +149,8 @@ export default function FundsPage() {
           </DialogContent>
         </Dialog>
       </div>
+
+      <FormError message={deleteError} />
 
       {isLoading ? (
         <div className="text-center py-8 text-[var(--st-muted)]">Loading...</div>
