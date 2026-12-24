@@ -16,8 +16,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/ca
 import { DatePicker } from '../../components/ui/date-picker'
 import { getEvents } from '@/lib/api'
 import { downloadCSV, generateExportFilename, formatDateTime, formatBoolean } from '@/lib/csv'
+import { FormError } from '@/components/ui/form-error'
+import { failureMessage } from '@/lib/failure-message'
 
 export default function EventsPage() {
+  const [exportError, setExportError] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [category, setCategory] = useState('')
@@ -34,6 +37,7 @@ export default function EventsPage() {
 
   const handleExport = async () => {
     setIsExporting(true)
+    setExportError('')
     try {
       const allData = await getEvents({
         dateFrom: dateFrom || undefined,
@@ -69,7 +73,7 @@ export default function EventsPage() {
       downloadCSV(generateExportFilename('events'), headers, rows)
     } catch (error) {
       console.error('Export failed:', error)
-      alert('Failed to export events. Please try again.')
+      setExportError(failureMessage(error, 'Could not export events. Try again.'))
     } finally {
       setIsExporting(false)
     }
@@ -88,9 +92,9 @@ export default function EventsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex justify-between items-center max-md:flex-wrap max-md:gap-3">
         <h1 className="text-3xl font-bold text-[var(--st-fg)]">Events</h1>
-        <div className="flex gap-3">
+        <div className="flex gap-3 max-md:flex-wrap">
           <Button
             variant="outline"
             onClick={handleExport}
@@ -106,6 +110,8 @@ export default function EventsPage() {
           </Link>
         </div>
       </div>
+
+      <FormError message={exportError} />
 
       {/* Filters */}
       <Card className="border-[var(--st-border)] bg-[var(--st-surface)]/50">

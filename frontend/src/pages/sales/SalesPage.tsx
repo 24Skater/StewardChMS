@@ -15,6 +15,8 @@ import {
 import { Plus } from 'lucide-react'
 import { getSales } from '@/lib/api'
 import { downloadCSV, generateExportFilename, formatCentsToDollars, formatDateTime } from '@/lib/csv'
+import { FormError } from '@/components/ui/form-error'
+import { failureMessage } from '@/lib/failure-message'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -38,6 +40,7 @@ function getDefaultDateRange() {
 }
 
 export default function SalesPage() {
+  const [exportError, setExportError] = useState('')
   const defaults = getDefaultDateRange()
   const [dateFrom, setDateFrom] = useState(defaults.dateFrom)
   const [dateTo, setDateTo] = useState(defaults.dateTo)
@@ -47,6 +50,7 @@ export default function SalesPage() {
 
   const handleExport = async () => {
     setIsExporting(true)
+    setExportError('')
     try {
       const allData = await getSales({ dateFrom, dateTo, limit: 10000 })
 
@@ -73,7 +77,7 @@ export default function SalesPage() {
       downloadCSV(generateExportFilename('sales'), headers, rows)
     } catch (error) {
       console.error('Export failed:', error)
-      alert('Failed to export sales. Please try again.')
+      setExportError(failureMessage(error, 'Could not export sales. Try again.'))
     } finally {
       setIsExporting(false)
     }
@@ -99,6 +103,8 @@ export default function SalesPage() {
           </Link>
         </div>
       </div>
+
+      <FormError message={exportError} />
 
       {/* Date Range Filter */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-[var(--st-surfaceMuted)] rounded-lg border border-[var(--st-border)]">

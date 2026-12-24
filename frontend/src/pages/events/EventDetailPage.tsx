@@ -12,6 +12,8 @@ import {
   TableRow,
 } from '../../components/ui/table'
 import { useState } from 'react'
+import { FormError } from '../../components/ui/form-error'
+import { failureMessage } from '../../lib/failure-message'
 
 export default function EventDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -20,6 +22,8 @@ export default function EventDetailPage() {
   const deleteMutation = useDeleteEvent()
   const generateMutation = useGenerateOccurrences()
   const [generating, setGenerating] = useState(false)
+  const [generated, setGenerated] = useState('')
+  const [generateError, setGenerateError] = useState('')
 
   const formatDate = (dateString: string | null | undefined) => {
     if (!dateString) return '-'
@@ -70,12 +74,14 @@ export default function EventDetailPage() {
   const handleGenerateOccurrences = async () => {
     if (!id) return
     setGenerating(true)
+    setGenerated('')
+    setGenerateError('')
     try {
       const result = await generateMutation.mutateAsync({ eventId: id, daysAhead: 90 })
-      alert(`Generated ${result.created} occurrences (${result.skipped} skipped as duplicates)`)
+      setGenerated(`Generated ${result.created} occurrences (${result.skipped} skipped as duplicates)`)
     } catch (error) {
       console.error('Failed to generate occurrences:', error)
-      alert('Failed to generate occurrences')
+      setGenerateError(failureMessage(error, 'Could not generate the dates. Try again.'))
     } finally {
       setGenerating(false)
     }
@@ -137,6 +143,9 @@ export default function EventDetailPage() {
           </Button>
         </div>
       </div>
+
+      <FormError message={generateError} />
+      <p role="status" className="text-sm text-[var(--st-fg)] empty:!m-0">{generated}</p>
 
       {/* Event Details */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

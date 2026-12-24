@@ -27,8 +27,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { MemberStatus, getMembers, Member } from '@/lib/api'
 import { downloadCSV, generateExportFilename, formatDate } from '@/lib/csv'
+import { FormError } from '@/components/ui/form-error'
+import { failureMessage } from '@/lib/failure-message'
 
 function MembersPage() {
+  const [exportError, setExportError] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
   const [searchInput, setSearchInput] = useState(searchParams.get('search') || '')
   
@@ -77,6 +80,7 @@ function MembersPage() {
 
   const exportMembers = async (exportAll: boolean) => {
     setIsExporting(true)
+    setExportError('')
     try {
       // Fetch all members or current filtered view
       let membersToExport: Member[]
@@ -130,7 +134,7 @@ function MembersPage() {
       downloadCSV(filename, headers, rows)
     } catch (error) {
       console.error('Export failed:', error)
-      alert('Failed to export members. Please try again.')
+      setExportError(failureMessage(error, 'Could not export members. Try again.'))
     } finally {
       setIsExporting(false)
     }
@@ -150,12 +154,12 @@ function MembersPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between max-md:flex-wrap max-md:gap-3">
         <div>
           <h1 className="text-3xl font-bold text-[var(--st-fg)]">Members</h1>
           <p className="mt-1 text-[var(--st-muted)]">Manage church members and families</p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex gap-3 max-md:flex-wrap">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button 
@@ -194,9 +198,11 @@ function MembersPage() {
         </div>
       </div>
 
+      <FormError message={exportError} />
+
       {/* Filters */}
-      <div className="flex gap-4">
-        <form onSubmit={handleSearch} className="flex flex-1 gap-2">
+      <div className="flex gap-4 max-md:flex-wrap">
+        <form onSubmit={handleSearch} className="flex flex-1 gap-2 max-md:basis-full">
           <Input
             placeholder="Search by name or email..."
             value={searchInput}

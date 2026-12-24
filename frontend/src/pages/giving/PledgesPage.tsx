@@ -20,6 +20,8 @@ import {
 } from '../../components/ui/table'
 import { PledgeStatus, getPledges } from '../../lib/api'
 import { downloadCSV, generateExportFilename, formatCentsToDollars, formatDate as formatDateExport } from '@/lib/csv'
+import { FormError } from '@/components/ui/form-error'
+import { failureMessage } from '@/lib/failure-message'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -36,6 +38,7 @@ const statusColors: Record<PledgeStatus, string> = {
 }
 
 export default function PledgesPage() {
+  const [exportError, setExportError] = useState('')
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState<PledgeStatus | ''>('')
   const [fundId, setFundId] = useState('')
@@ -53,6 +56,7 @@ export default function PledgesPage() {
 
   const handleExport = async () => {
     setIsExporting(true)
+    setExportError('')
     try {
       const allData = await getPledges({
         limit: 10000,
@@ -87,7 +91,7 @@ export default function PledgesPage() {
       downloadCSV(generateExportFilename('pledges'), headers, rows)
     } catch (error) {
       console.error('Export failed:', error)
-      alert('Failed to export pledges. Please try again.')
+      setExportError(failureMessage(error, 'Could not export pledges. Try again.'))
     } finally {
       setIsExporting(false)
     }
@@ -105,9 +109,9 @@ export default function PledgesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex justify-between items-center max-md:flex-wrap max-md:gap-3">
         <h1 className="text-2xl font-bold text-[var(--st-fg)]">Pledges</h1>
-        <div className="flex gap-3">
+        <div className="flex gap-3 max-md:flex-wrap">
           <Button
             variant="outline"
             onClick={handleExport}
@@ -121,6 +125,8 @@ export default function PledgesPage() {
           </Link>
         </div>
       </div>
+
+      <FormError message={exportError} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-[var(--st-surface)] rounded-lg border border-[var(--st-border)]">

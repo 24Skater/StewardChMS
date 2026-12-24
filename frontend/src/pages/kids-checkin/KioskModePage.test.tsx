@@ -7,7 +7,8 @@ const mockActivateKiosk = vi.fn()
 const mockSetKioskToken = vi.fn()
 let mockGetKioskToken: () => string | null = () => null
 
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
   kioskRequest: (...args: unknown[]) => mockKioskRequest(...args),
   getKioskToken: () => mockGetKioskToken(),
   setKioskToken: (...args: unknown[]) => mockSetKioskToken(...args),

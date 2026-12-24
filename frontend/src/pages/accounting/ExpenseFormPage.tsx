@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -21,6 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../components/ui/select'
+import { FormError } from '../../components/ui/form-error'
+import { failureMessage } from '../../lib/failure-message'
 
 const expenseSchema = z.object({
   vendorId: z.string().optional(),
@@ -34,6 +37,7 @@ const expenseSchema = z.object({
 type ExpenseFormData = z.infer<typeof expenseSchema>
 
 export default function ExpenseFormPage() {
+  const [saveError, setSaveError] = useState('')
   const { id } = useParams()
   const navigate = useNavigate()
   const isEditing = !!id
@@ -73,6 +77,7 @@ export default function ExpenseFormPage() {
   }, [existingExpense, isEditing, reset])
 
   const onSubmit = async (data: ExpenseFormData) => {
+    setSaveError('')
     try {
       const payload = {
         vendorId: data.vendorId || null,
@@ -91,7 +96,7 @@ export default function ExpenseFormPage() {
       navigate('/expenses')
     } catch (error) {
       console.error('Failed to save expense:', error)
-      alert('Failed to save expense')
+      setSaveError(failureMessage(error, 'Could not save the expense. Check the fields and try again.'))
     }
   }
 
@@ -177,6 +182,8 @@ export default function ExpenseFormPage() {
           <Label className="text-[var(--st-fg)]">Note</Label>
           <Textarea {...register('note')} placeholder="Optional note" className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]" />
         </div>
+
+        <FormError message={saveError} />
 
         <div className="flex gap-4">
           <Button type="submit" disabled={isSubmitting} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">

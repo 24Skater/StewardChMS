@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -20,6 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../components/ui/select'
+import { FormError } from '../../components/ui/form-error'
+import { failureMessage } from '../../lib/failure-message'
 
 const pledgeSchema = z.object({
   memberId: z.string().min(1, 'Member is required'),
@@ -33,6 +36,7 @@ const pledgeSchema = z.object({
 type PledgeFormData = z.infer<typeof pledgeSchema>
 
 export default function PledgeFormPage() {
+  const [saveError, setSaveError] = useState('')
   const { id } = useParams()
   const navigate = useNavigate()
   const isEditing = !!id
@@ -72,6 +76,7 @@ export default function PledgeFormPage() {
   }, [existingPledge, isEditing, reset])
 
   const onSubmit = async (data: PledgeFormData) => {
+    setSaveError('')
     try {
       const payload = {
         memberId: data.memberId,
@@ -90,7 +95,7 @@ export default function PledgeFormPage() {
       navigate('/pledges')
     } catch (error) {
       console.error('Failed to save pledge:', error)
-      alert('Failed to save pledge')
+      setSaveError(failureMessage(error, 'Could not save the pledge. Check the fields and try again.'))
     }
   }
 
@@ -190,6 +195,8 @@ export default function PledgeFormPage() {
             </SelectContent>
           </Select>
         </div>
+
+        <FormError message={saveError} />
 
         <div className="flex gap-4">
           <Button type="submit" disabled={isSubmitting} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">

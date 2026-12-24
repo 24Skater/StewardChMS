@@ -48,9 +48,9 @@ export default function MessagesPage() {
 
   return (
     <div className="container mx-auto py-8">
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex justify-between items-center mb-6 max-md:flex-wrap max-md:gap-3">
         <h1 className="text-3xl font-bold text-[var(--st-fg)]">Communications</h1>
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-md:flex-wrap">
           <Link to="/communications/templates">
             <Button variant="outline" className="border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]">Manage Templates</Button>
           </Link>

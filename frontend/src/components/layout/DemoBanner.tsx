@@ -11,8 +11,9 @@ export function DemoBanner() {
     <div
       role="note"
       aria-label="Demo environment notice"
+      // Fixed, it would cover the menu button on a phone, where it wraps to several lines.
+      className="relative md:fixed"
       style={{
-        position: 'fixed',
         top: 0,
         left: 0,
         right: 0,

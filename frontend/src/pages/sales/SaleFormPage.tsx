@@ -93,10 +93,7 @@ export default function SaleFormPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (items.length === 0) {
-      alert('Please add at least one item')
-      return
-    }
+    if (items.length === 0) return
 
     try {
       const sale = await createMutation.mutateAsync({
