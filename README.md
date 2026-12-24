@@ -161,12 +161,12 @@ CSV and prints to PDF.
 
 | Feature | Details |
 | --- | --- |
-| Email and SMS | Multi-channel — see the provider note under [Status](#status) |
+| Email | Through your own SMTP server or SendGrid. No text messages, see [Status](#status) |
 | Audience targeting | By ministry, group, status, or individual |
 | Templates | Save and reuse what gets sent often |
 | History | A full log of everything sent |
 | Opt-in preferences | Per member, per channel |
-| Delivery status | Sent, failed, bounced |
+| Delivery status | Sent, failed |
 
 **Giving and accounting**
 
@@ -402,9 +402,9 @@ accounting, expenses and purchase orders and invoices, the reporting suite, the
 sales module, audit logging on every mutation, and multi-tenancy with
 cross-tenant writes refused.
 
-**Stubs, not integrations.** `email-stub.ts` and `sms-stub.ts` log to the
-console. The communications module is complete up to the point of handing a
-message to a provider — plug in SendGrid or Twilio there.
+**Email needs setting up.** Messages go out through your own SMTP server or
+SendGrid; see [the deployment guide](docs/deployment.md#email). There is no text
+message service.
 
 **Not yet proven:** no live Stripe test-mode checkout has been run against this
 app.

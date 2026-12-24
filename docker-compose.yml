@@ -28,6 +28,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      # New code must never run against a database that is not migrated yet.
+      migrate:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
       PORT: 3001
@@ -63,6 +66,12 @@ services:
       # each visitor gets their own rate limit. Set 2 if another proxy stands
       # in front of that nginx.
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      # Email. Unset, the church's own settings (Admin Settings, Email) are used.
+      EMAIL_SERVER_HOST: ${EMAIL_SERVER_HOST:-}
+      EMAIL_SERVER_PORT: ${EMAIL_SERVER_PORT:-}
+      EMAIL_SERVER_USER: ${EMAIL_SERVER_USER:-}
+      EMAIL_SERVER_PASSWORD: ${EMAIL_SERVER_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
     # This machine only: a caller who reaches the backend without nginx can
     # claim any address.
     ports:

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { useTheme } from '@/hooks/useTheme'
 import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
-import { ApiClientError, forgotPassword } from '@/lib/api'
+import { ApiClientError, forgotPassword, getAuthMethods } from '@/lib/api'
 
 const schema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -18,6 +18,15 @@ function ForgotPasswordPage() {
   const { resolvedTheme } = useTheme()
   const [sent, setSent] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
+
+  const [canEmail, setCanEmail] = useState(true)
+
+  useEffect(() => {
+    // If the check fails, keep the form: sending reports its own errors.
+    getAuthMethods()
+      .then((methods) => setCanEmail(methods.email !== false))
+      .catch(() => {})
+  }, [])
 
   const logoSrc = resolvedTheme === 'dark' ? '/steward-mark.svg' : '/steward-mark-light.svg'
 
@@ -37,7 +46,7 @@ function ForgotPasswordPage() {
       setSent(true)
     } catch (error) {
       setServerError(
-        error instanceof ApiClientError && error.status === 429
+        error instanceof ApiClientError && (error.status === 429 || error.status === 503)
           ? error.data.error
           : 'Something went wrong. Please try again.'
       )
@@ -68,7 +77,12 @@ function ForgotPasswordPage() {
           </div>
 
           <div className="rounded-xl border border-[var(--st-border)] bg-[var(--st-surface)]/50 p-8 backdrop-blur-sm">
-            {sent ? (
+            {!canEmail ? (
+              <p role="alert" className="text-sm text-[var(--st-fg)]">
+                This site cannot send email, so it cannot send reset links. Ask the person who runs
+                your Steward server to set up email, then come back to this page.
+              </p>
+            ) : sent ? (
               <div className="text-center">
                 <div className="mb-4 flex items-center justify-center">
                   <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--st-success)]/10">

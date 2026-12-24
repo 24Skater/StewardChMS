@@ -66,6 +66,18 @@ describe('ComposeMessagePage', () => {
     expect(screen.getByText('SMS')).toBeInTheDocument()
   })
 
+  it('does not offer text messages, and says why', () => {
+    vi.mocked(useMembers).mockReturnValue({ data: { members: [] } } as unknown as ReturnType<typeof useMembers>)
+    vi.mocked(useMessageTemplates).mockReturnValue({ data: { templates: [] } } as unknown as ReturnType<typeof useMessageTemplates>)
+    vi.mocked(useSendMessage).mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as unknown as ReturnType<typeof useSendMessage>)
+
+    renderComponent()
+
+    const sms = screen.getByRole('button', { name: 'SMS' })
+    expect(sms).toBeDisabled()
+    expect(sms).toHaveAccessibleDescription(/Text messages are not available/)
+  })
+
   it('shows subject field for email', () => {
     vi.mocked(useMembers).mockReturnValue({
       data: { members: [], total: 0 },

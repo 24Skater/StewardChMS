@@ -11,14 +11,13 @@ import {
 } from '../middleware/rateLimiter.js'
 import { validatePassword } from '../lib/security.js'
 import { createAuditLog } from '../lib/audit.js'
-import { EmailStubProvider } from '../providers/messaging/email-stub.js'
-import { currentOrg } from '../lib/org-context.js'
+import { canSendEmail, sendEmail } from '../lib/mail.js'
+import { appBaseUrl } from '../lib/platform-domain.js'
+import { OrgContext, currentOrg } from '../lib/org-context.js'
 import { billingUrl } from '../lib/platform/entitlements.js'
 import { isLocalPasswordLoginAllowed, isSsoConfigured, ssoButtonLabel } from '../lib/sso.js'
 
-const emailProvider = new EmailStubProvider()
 const RESET_TOKEN_EXPIRY_MS = 60 * 60 * 1000 // 1 hour
-const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost'
 
 function hashResetToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex')
@@ -45,8 +44,11 @@ const changePasswordSchema = z.object({
 // there rather than a button that leads nowhere. Public and unauthenticated:
 // it is the page you read before you have a session, and it says nothing an
 // anonymous visitor could not learn by pressing the buttons.
-router.get('/methods', (_req: Request, res: Response) => {
+router.get('/methods', async (_req: Request, res: Response) => {
+  // Assume email works if the check itself fails: sending reports its own errors.
+  const email = await canSendEmail().catch(() => true)
   res.json({
+    email,
     password: isLocalPasswordLoginAllowed(),
     sso: isSsoConfigured(),
     ssoLabel: ssoButtonLabel(),
@@ -444,58 +446,68 @@ router.post('/forgot-password', passwordResetRateLimiter, async (req: Request, r
       return
     }
 
-    const { email } = parseResult.data
-
-    // Always return the same response — never reveal if email exists
-    const genericResponse = {
-      message: 'If that email is registered, a password reset link has been sent.',
-    }
-
-    const user = await prisma.user.findUnique({ where: { email } })
-    if (!user || !user.isActive) {
-      res.json(genericResponse)
+    // About the whole install, and asked before any account is looked at.
+    if (!(await canSendEmail())) {
+      res.status(503).json({
+        error:
+          'This site cannot send email, so no reset link was sent. Ask the person who runs your Steward server to set up email.',
+      })
       return
     }
 
-    // Delete any existing unused tokens for this user
-    await prisma.passwordResetToken.deleteMany({
-      where: { userId: user.id, usedAt: null },
-    })
+    // Always the same answer, given before the account is looked up, so neither
+    // the time taken nor a failure says whether the address is registered.
+    res.json({ message: 'If that email is registered, a password reset link has been sent.' })
 
-    // Generate secure token
-    const rawToken = crypto.randomBytes(32).toString('hex')
-    const tokenHash = hashResetToken(rawToken)
-    const expiresAt = new Date(Date.now() + RESET_TOKEN_EXPIRY_MS)
-
-    await prisma.passwordResetToken.create({
-      data: { userId: user.id, tokenHash, expiresAt },
-    })
-
-    const resetUrl = `${CORS_ORIGIN}/reset-password?token=${rawToken}`
-
-    await emailProvider.send(
-      email,
-      'Reset your Steward password',
-      `Hi ${user.name || 'there'},\n\nYou requested a password reset for your Steward account.\n\nReset link (expires in 1 hour):\n${resetUrl}\n\nIf you didn't request this, you can safely ignore this email.\n\n– The Steward Team`
-    )
-
-    // Dev-mode helper: always print the reset URL clearly even if email fails
-    console.log(`[RESET LINK] ► ${resetUrl}`)
-
-    await createAuditLog({
-      actorUserId: user.id,
-      action: 'PASSWORD_RESET_REQUESTED',
-      entityType: 'User',
-      entityId: user.id,
-      metadata: { email },
-    })
-
-    res.json(genericResponse)
+    if (req.org) {
+      void sendResetLink(parseResult.data.email, req.org).catch((error) => {
+        console.error('Forgot password error:', error instanceof Error ? error.name : 'unknown')
+      })
+    }
   } catch (error) {
     console.error('Forgot password error:', error)
     res.status(500).json({ error: 'Internal server error' })
   }
 })
+
+async function sendResetLink(email: string, org: OrgContext): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { email },
+    include: { memberships: { where: { orgId: org.orgId }, select: { id: true } } },
+  })
+  // Only this church's people: its mail account and address are used.
+  if (!user || !user.isActive || user.memberships.length === 0) return
+
+  // Delete any existing unused tokens for this user
+  await prisma.passwordResetToken.deleteMany({
+    where: { userId: user.id, usedAt: null },
+  })
+
+  // Generate secure token
+  const rawToken = crypto.randomBytes(32).toString('hex')
+  const tokenHash = hashResetToken(rawToken)
+  const expiresAt = new Date(Date.now() + RESET_TOKEN_EXPIRY_MS)
+
+  await prisma.passwordResetToken.create({
+    data: { userId: user.id, tokenHash, expiresAt },
+  })
+
+  const resetUrl = `${appBaseUrl(org.slug)}/reset-password?token=${rawToken}`
+
+  await sendEmail({
+    to: email,
+    subject: 'Reset your Steward password',
+    text: `Hi ${user.name || 'there'},\n\nYou requested a password reset for your Steward account.\n\nReset link (expires in 1 hour):\n${resetUrl}\n\nIf you didn't request this, you can safely ignore this email.\n\n– The Steward Team`,
+  })
+
+  await createAuditLog({
+    actorUserId: user.id,
+    action: 'PASSWORD_RESET_REQUESTED',
+    entityType: 'User',
+    entityId: user.id,
+    metadata: { email },
+  })
+}
 
 // ============================================
 // POST /api/auth/reset-password

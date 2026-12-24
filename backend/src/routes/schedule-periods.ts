@@ -4,7 +4,8 @@ import prisma from '../lib/prisma.js'
 import { currentOrg, requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
-import { getEmailProvider } from '../providers/messaging/index.js'
+import { withMailRun } from '../lib/mail.js'
+import { emailServingNotice, sendDueReminders, type NoticeSlot } from '../lib/schedule-mail.js'
 
 const router = Router({ mergeParams: true })
 
@@ -32,6 +33,42 @@ function findDatesInMonth(year: number, month: number, dayOfWeek: number): Date[
     date.setDate(date.getDate() + 1)
   }
   return dates
+}
+
+// ============================================
+// Helpers: serving notices
+// ============================================
+
+/** Emails everyone not yet told. Only a delivered notice is recorded as one. */
+async function notifyAssigned(slots: NoticeSlot[]) {
+  const delivered: string[] = []
+  const optedOut = new Set<string>()
+  let notSent = 0
+  let reason: string | null = null
+
+  await withMailRun(async (send) => {
+    for (const { slotDate, assignment } of slots) {
+      if (!assignment || assignment.notifiedAt !== null) continue
+      const result = await emailServingNotice(send, assignment.member, slotDate)
+      if (result.sent) {
+        delivered.push(assignment.id)
+      } else if (result.optedOut) {
+        optedOut.add(`${assignment.member.firstName} ${assignment.member.lastName}`)
+      } else {
+        notSent += 1
+        // The first says why; those after it only say they were not tried.
+        reason ??= result.error
+      }
+    }
+  })
+
+  if (delivered.length > 0) {
+    await prisma.slotAssignment.updateMany({
+      where: { id: { in: delivered } },
+      data: { notifiedAt: new Date() },
+    })
+  }
+  return { sent: delivered.length, notSent, reason, optedOut: [...optedOut] }
 }
 
 // ============================================
@@ -229,42 +266,13 @@ router.get(
         return
       }
 
-      // Lazy reminder check: send reminders for due assignments
-      const now = new Date()
-      const emailProvider = getEmailProvider()
-      const stampedAssignmentIds = new Set<string>()
-
-      // Sending a reminder stamps the assignment, so a read-only church skips it
-      // and can still open the period.
-      const dueSlots = currentOrg()?.readOnly ? [] : period.slots
-
-      for (const slot of dueSlots) {
-        const assignment = slot.assignment
-        if (!assignment || assignment.reminderSentAt !== null) continue
-
-        const reminderThreshold = new Date(slot.slotDate)
-        reminderThreshold.setDate(
-          reminderThreshold.getDate() - calendar.reminderDaysBeforeSlot
-        )
-
-        if (now >= reminderThreshold) {
-          const memberEmail = assignment.member.email
-          if (memberEmail) {
-            await emailProvider.send(
-              memberEmail,
-              'Upcoming service reminder',
-              `Hi ${assignment.member.firstName}, this is a reminder that you are scheduled to serve on ${slot.slotDate.toDateString()}.`
-            )
-          }
-
-          await prisma.slotAssignment.update({
-            where: { id: assignment.id },
-            data: { reminderSentAt: new Date() },
-          })
-
-          // Track stamped IDs without mutating the Prisma object
-          stampedAssignmentIds.add(assignment.id)
-        }
+      // Lazy reminder check: send reminders for due assignments. Not awaited, so
+      // a slow mail server never delays the page. A read-only church skips it,
+      // because recording a reminder is a write.
+      if (period.status === 'PUBLISHED' && !currentOrg()?.readOnly) {
+        void sendDueReminders(period.slots, calendar.reminderDaysBeforeSlot).catch(error => {
+          console.error('Error sending schedule reminders:', error)
+        })
       }
 
       res.json({
@@ -288,9 +296,7 @@ router.get(
                   member: slot.assignment.member,
                   assignedById: slot.assignment.assignedById,
                   notifiedAt: slot.assignment.notifiedAt?.toISOString() ?? null,
-                  reminderSentAt: stampedAssignmentIds.has(slot.assignment.id)
-                    ? now.toISOString()
-                    : (slot.assignment.reminderSentAt?.toISOString() ?? null),
+                  reminderSentAt: slot.assignment.reminderSentAt?.toISOString() ?? null,
                   notes: slot.assignment.notes,
                   createdAt: slot.assignment.createdAt.toISOString(),
                   updatedAt: slot.assignment.updatedAt.toISOString(),
@@ -350,53 +356,19 @@ router.post(
         return
       }
 
-      if (period.status === 'PUBLISHED') {
+      // Conditional, so that two people pressing Publish cannot both send the notices.
+      const claimed = await prisma.schedulePeriod.updateMany({
+        where: { id, status: 'DRAFT' },
+        data: { status: 'PUBLISHED' },
+      })
+      if (claimed.count !== 1) {
         res.status(409).json({ error: 'Schedule period is already published' })
         return
       }
+      const updatedPeriod = await prisma.schedulePeriod.findUniqueOrThrow({ where: { id } })
 
-      // Collect assignments that need notification stamps
-      const assignmentsToNotify = period.slots
-        .map(slot => slot.assignment)
-        .filter((a): a is NonNullable<typeof a> => a !== null && a.notifiedAt === null)
-
-      const notifiedAt = new Date()
-
-      // Atomically mark the period as published and stamp all notifiedAt fields
-      const updatedPeriod = await prisma.$transaction(async tx => {
-        const published = await tx.schedulePeriod.update({
-          where: { id },
-          data: { status: 'PUBLISHED' },
-        })
-
-        await Promise.all(
-          assignmentsToNotify.map(a =>
-            tx.slotAssignment.update({
-              where: { id: a.id },
-              data: { notifiedAt },
-            })
-          )
-        )
-
-        return published
-      })
-
-      // Send notifications AFTER the transaction commits (external side effect)
-      const emailProvider = getEmailProvider()
-
-      for (const slot of period.slots) {
-        const assignment = slot.assignment
-        if (!assignment || assignment.notifiedAt !== null) continue
-
-        const memberEmail = assignment.member.email
-        if (memberEmail) {
-          await emailProvider.send(
-            memberEmail,
-            'You have been scheduled to serve',
-            `Hi ${assignment.member.firstName}, you have been scheduled to serve on ${slot.slotDate.toDateString()}.`
-          )
-        }
-      }
+      // Send notifications AFTER the publish is saved (external side effect)
+      const notifications = await notifyAssigned(period.slots)
 
       await createAuditLog({
         actorUserId: req.user?.userId,
@@ -416,6 +388,7 @@ router.post(
           status: updatedPeriod.status.toLowerCase(),
           createdAt: updatedPeriod.createdAt.toISOString(),
           updatedAt: updatedPeriod.updatedAt.toISOString(),
+          notifications,
         },
       })
     } catch (error) {
