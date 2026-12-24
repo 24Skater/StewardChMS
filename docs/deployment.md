@@ -191,7 +191,13 @@ docker compose --env-file docker.env up -d --build
 
 ### Upgrading
 
-Two things changed in the bundled compose files, and one of them can break an existing setup:
+**Check your settings after this upgrade.** Setup steps 2 to 4 now need an administrator sign-in. Before, anyone who could reach the server could change what they save, without a trace in the audit log. Open **Admin Settings** and check that these are yours:
+
+- Email: server, username and From Email.
+- Church: name, address, phone, website, timezone and currency.
+- Branding: colour, tagline, and the logo and favicon addresses.
+
+Some other changes can break an existing setup:
 
 - **Port 3001 is reachable from the server itself only.** A proxy or uptime monitor that used `http://your-server:3001` from another machine or container must use port 80. Do not publish 3001 again in an override file: callers who skip nginx could then dodge the sign-in limits.
 - **`TRUST_PROXY` now defaults to `1`** there. Set `2` if another proxy stands in front of the bundled nginx. See [Behind a reverse proxy](#behind-a-reverse-proxy-trust_proxy).

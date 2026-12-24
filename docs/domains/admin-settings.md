@@ -37,8 +37,8 @@ The frontend redirects to the wizard when needsSetup is true.
 Step 1 checks for an existing user with isPrimaryAdmin = true and returns 400 if one is found.
 It also checks for any non-seed users. Once either condition is met, step 1 is blocked.
 
-The subsequent steps do not check for prior completion -- they are upserts that can be re-applied
-from the admin settings page after initial setup.
+The subsequent steps, and the summary, need an administrator sign-in (step 1 issues one). They are
+upserts that can be re-applied from the admin settings page after initial setup.
 
 ---
 
