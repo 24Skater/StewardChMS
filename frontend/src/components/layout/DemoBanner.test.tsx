@@ -42,4 +42,13 @@ describe('DemoBanner', () => {
     const { container } = render(<DemoBanner />)
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('is fixed only where there is room, so it cannot cover the menu button on a phone', () => {
+    vi.stubEnv('VITE_DEMO_MODE', 'true')
+    render(<DemoBanner />)
+
+    const banner = screen.getByRole('note')
+    expect(banner).toHaveClass('relative', 'md:fixed')
+    expect(banner.style.position).toBe('')
+  })
 })
