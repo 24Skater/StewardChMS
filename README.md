@@ -230,7 +230,7 @@ deliberately the simple case.
 
 ## Quick start
 
-**Requirements:** Docker and Docker Compose, or Node 20 with PostgreSQL 16.
+**Requirements:** Docker and Docker Compose, or Node 24 (recommended; Node 20 also works) with PostgreSQL 16.
 
 ```bash
 git clone https://github.com/24Skater/StewardChMS.git

@@ -20,8 +20,8 @@
 
 | Requirement | Minimum Version | Notes |
 |-------------|----------------|-------|
-| Node.js | 20.x | LTS recommended; `>=18` accepted by the engine field |
-| npm | 10.x | Bundled with Node 20 |
+| Node.js | 20.x | Node 24 recommended (the Docker images use 24.24.0); 20 is the minimum the engine field allows |
+| npm | 10.x | Bundled with Node 24 (10 or later works) |
 | PostgreSQL | 16.x | Must be running and reachable before starting the backend |
 
 ### Step-by-Step Setup
