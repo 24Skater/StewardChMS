@@ -151,6 +151,8 @@ export interface ScheduleSlotWithAssignment extends ScheduleSlot {
 
 export interface SchedulePeriodWithSlots extends SchedulePeriod {
   slots: ScheduleSlotWithAssignment[]
+  /** Today where the church is, as YYYY-MM-DD. */
+  today: string
 }
 
 export interface ConflictInfo {
@@ -283,6 +285,8 @@ export interface PublishNotifications {
 export interface AssignNotification {
   sent: boolean
   reason: string | null
+  /** Not known to be sent: the server may have taken it. */
+  mayHaveArrived?: boolean
 }
 
 export type PublishedPeriod = SchedulePeriod & { notifications?: PublishNotifications }

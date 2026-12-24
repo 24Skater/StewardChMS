@@ -148,6 +148,9 @@ function emailWarningFor(
     notes.push(`Not emailed because they have turned email off: ${published.optedOut.join(', ')}.`)
   }
   if (notes.length > 0) return `${notes.join(' ')} Please tell them yourself.`
+  if (assigned?.mayHaveArrived) {
+    return `We cannot tell whether that person was emailed. ${assigned.reason} Please check with them.`
+  }
   if (assigned && !assigned.sent) {
     return `That person was not emailed. ${assigned.reason} Please tell them yourself.`
   }
@@ -155,12 +158,11 @@ function emailWarningFor(
 }
 
 /** Dates still to come whose person has not been told: those who can be emailed, and the rest by name. */
-function untoldNotices(slots: ScheduleSlotWithAssignment[]) {
-  const today = new Date().toLocaleDateString('en-CA')
+function untoldNotices(slots: ScheduleSlotWithAssignment[], today: string) {
   let count = 0
   const unreachable = new Set<string>()
   for (const { slotDate, assignment } of slots) {
-    if (!assignment || assignment.notifiedAt || slotDate.slice(0, 10) < today) continue
+    if (!assignment || assignment.notifiedAt || assignment.reminderSentAt || slotDate.slice(0, 10) < today) continue
     if (assignment.canBeEmailed === false) {
       unreachable.add(`${assignment.member.firstName} ${assignment.member.lastName}`)
     } else count += 1
@@ -251,7 +253,7 @@ function SchedulePeriodPage() {
   )
 
   const isPublished = period.status === 'published'
-  const untold = untoldNotices(isPublished ? period.slots : [])
+  const untold = untoldNotices(isPublished ? period.slots : [], period.today)
   const emailed = notifyMutation.data?.notifications.sent
   const sortedSlots = [...period.slots].sort((a, b) => {
     const dateCompare = a.slotDate.localeCompare(b.slotDate)
@@ -370,7 +372,7 @@ function SchedulePeriodPage() {
       )}
       {untold.unreachable.length > 0 && (
         <p className="text-sm text-[var(--st-fg)]">
-          Cannot be emailed: {untold.unreachable.join(', ')}. There is no email address, or email is turned off.
+          Cannot be emailed: {untold.unreachable.join(', ')}. There is no email address, email is turned off, or they are marked inactive.
           Please tell them yourself.
         </p>
       )}

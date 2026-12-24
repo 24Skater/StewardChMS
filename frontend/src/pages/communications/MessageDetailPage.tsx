@@ -20,9 +20,11 @@ import {
 } from '../../components/ui/select'
 import { DeliveryStatus } from '../../lib/api'
 import { SendAgain } from './SendAgain'
+import { useAuth } from '../../context/AuthContext'
 
 export default function MessageDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const { user } = useAuth()
   const [statusFilter, setStatusFilter] = useState<DeliveryStatus | ''>('')
   const [page, setPage] = useState(1)
 
@@ -128,7 +130,7 @@ export default function MessageDetailPage() {
         </div>
       )}
 
-      {stats && (
+      {stats && message.channel !== 'sms' && user?.permissions.includes('communications.send') && (
         <SendAgain
           messageId={message.id}
           failed={stats.failed}

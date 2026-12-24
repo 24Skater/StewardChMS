@@ -8,9 +8,13 @@ const mutate = vi.fn()
 let stats = { total: 0, sent: 0, pending: 0, failed: 0, unknown: 0, cannotEmail: 0 }
 let resend: object
 
+let channel = 'email'
+let permissions = ['communications.view', 'communications.send']
+
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', permissions } }) }))
 vi.mock('../../hooks/useCommunications', () => ({
   useMessage: () => ({
-    data: { id: 'm1', channel: 'email', body: 'Hi', createdAt: '2027-01-03T12:00:00.000Z' },
+    data: { id: 'm1', channel, body: 'Hi', createdAt: '2027-01-03T12:00:00.000Z' },
     isLoading: false,
   }),
   useMessageStats: () => ({ data: stats }),
@@ -33,6 +37,8 @@ const button = () => screen.queryByRole('button', { name: /send again/i })
 describe('sending again from a message', () => {
   beforeEach(() => {
     mutate.mockReset()
+    channel = 'email'
+    permissions = ['communications.view', 'communications.send']
     resend = { mutate, isPending: false, data: undefined, error: null }
   })
 
@@ -72,6 +78,18 @@ describe('sending again from a message', () => {
   it('offers nothing to press when nobody can be emailed', () => {
     renderPage(1, 0, 1)
     expect(screen.getByText(/1 person cannot be emailed/)).toBeInTheDocument()
+    expect(button()).not.toBeInTheDocument()
+  })
+
+  it('is not offered to someone who may only look', () => {
+    permissions = ['communications.view']
+    renderPage(2, 0)
+    expect(button()).not.toBeInTheDocument()
+  })
+
+  it('is not offered on a text message', () => {
+    channel = 'sms'
+    renderPage(2, 0)
     expect(button()).not.toBeInTheDocument()
   })
 

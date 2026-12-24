@@ -4,7 +4,7 @@ import prisma from '../lib/prisma.js'
 import { currentOrg, requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
-import { notifyAssigned, notifyUpcoming, sendDueReminders } from '../lib/schedule-mail.js'
+import { churchToday, notifyAssigned, notifyUpcoming, sendDueReminders } from '../lib/schedule-mail.js'
 import { canBeEmailed, emailReach } from '../lib/email-reach.js'
 
 const router = Router({ mergeParams: true })
@@ -247,6 +247,7 @@ router.get(
           year: period.year,
           month: period.month,
           status: period.status.toLowerCase(),
+          today: await churchToday(),
           slots: period.slots.map(slot => ({
             id: slot.id,
             periodId: slot.periodId,
@@ -383,6 +384,11 @@ router.post(
 router.post('/:id/notify', requireAuth, requirePermission('schedules.manage'), async (req: Request, res: Response) => {
   try {
     const { calendarId, id } = req.params
+    const calendar = await prisma.ministryCalendar.findUnique({ where: { id: calendarId, isActive: true } })
+    if (!calendar) {
+      res.status(404).json({ error: 'Ministry calendar not found' })
+      return
+    }
     const period = await periodWithPeople(id)
     if (!period || period.calendarId !== calendarId) {
       res.status(404).json({ error: 'Schedule period not found' })

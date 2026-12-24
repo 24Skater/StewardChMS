@@ -217,6 +217,20 @@ describe('sending a message again', () => {
     await settled(id)
   })
 
+  withDb('leaves out people marked inactive', async () => {
+    await prisma.member.update({ where: { id: ids[0] }, data: { status: 'inactive' } })
+    try {
+      const { id } = await message({ status: 'failed', error: 'x' }, { status: 'failed', error: 'x' })
+      const stats = await request(app).get(`/api/messages/${id}/stats`).set(sender())
+      expect(stats.body).toMatchObject({ failed: 2, cannotEmail: 1 })
+      expect((await resend(id)).body).toEqual({ sending: 1, unknown: 0 })
+      await settled(id)
+      expect(sentTo()).toEqual([address(1)])
+    } finally {
+      await prisma.member.update({ where: { id: ids[0] }, data: { status: 'active' } })
+    }
+  })
+
   withDb('needs the same permission and setup as the first send', async () => {
     const { id } = await message({ status: 'failed', error: 'x' })
     expect((await resend(id, {}, as('communications.view'))).status).toBe(403)
@@ -342,6 +356,6 @@ describe('a send cut off between sending and saving', () => {
     await failAbandonedRecipients()
 
     const errors = (await rowsOf(id)).map((r) => r.errorMessage).sort()
-    expect(errors).toEqual(['The server restarted, so this was not sent.', LOST])
+    expect(errors).toEqual(['Sending was interrupted before this was sent.', LOST])
   })
 })

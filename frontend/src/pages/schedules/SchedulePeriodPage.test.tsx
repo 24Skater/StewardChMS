@@ -7,6 +7,7 @@ import { usePeriod } from '@/hooks/useSchedules'
 import { useMembers } from '@/hooks/useMembers'
 
 let publishResult: unknown
+let assignResult: unknown
 let notifyResult: unknown
 const notify = vi.fn()
 
@@ -15,7 +16,7 @@ vi.mock('@/hooks/useSchedules', () => {
   return {
     usePeriod: vi.fn(),
     useMinistryCalendar: () => ({ data: { id: 'cal1', shareToken: 'tok123' } }),
-    useAssignSlot: mutation,
+    useAssignSlot: () => ({ ...mutation(), data: assignResult }),
     useUnassignSlot: mutation,
     usePublishPeriod: () => ({ ...mutation(), data: publishResult }),
     useNotifyPeriod: () => ({ ...mutation(), mutate: notify, data: notifyResult }),
@@ -124,7 +125,7 @@ describe('people not yet emailed about a published schedule', () => {
   })
   const show = (...slots: object[]) => {
     vi.mocked(usePeriod).mockReturnValue({
-      data: { id: 'per1', year: 2027, month: 1, status: 'published', slots },
+      data: { id: 'per1', year: 2027, month: 1, status: 'published', today: '2027-01-05', slots },
       isLoading: false,
       error: null,
     } as never)
@@ -169,6 +170,29 @@ describe('people not yet emailed about a published schedule', () => {
     show(unreachable)
     expect(screen.getByText(/Cannot be emailed: A b\./)).toBeInTheDocument()
     expect(button()).not.toBeInTheDocument()
+  })
+
+  it('go by the date where the church is, not where the browser is', () => {
+    show(slotFor('a', '2027-01-04T12:00:00.000Z', null), slotFor('b', '2027-01-05T12:00:00.000Z', null))
+    expect(screen.getByText('1 upcoming notice has not been emailed.')).toBeInTheDocument()
+  })
+
+  it('do not include someone already reminded', () => {
+    const reminded = slotFor('a', '2099-01-03T12:00:00.000Z', null)
+    Object.assign(reminded.assignment, { reminderSentAt: '2027-01-01T00:00:00.000Z' })
+    show(reminded)
+    expect(button()).not.toBeInTheDocument()
+  })
+
+  it('do not say someone was not emailed when they may have been', () => {
+    assignResult = {
+      notification: { sent: false, mayHaveArrived: true, reason: 'No answer came, so this may or may not have arrived.' },
+    }
+    show()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'We cannot tell whether that person was emailed. No answer came, so this may or may not have arrived. Please check with them.'
+    )
+    assignResult = undefined
   })
 
   it('do not include dates already past', () => {

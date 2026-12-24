@@ -303,14 +303,16 @@ router.post(
       }))
 
       // If the period is already published, send an immediate assignment notification
-      let notification: { sent: boolean; reason: string | null } | undefined
+      let notification: { sent: boolean; reason: string | null; mayHaveArrived?: boolean } | undefined
       if (slot.period.status === 'PUBLISHED') {
         const result = await withMailRun((send) =>
           emailOnce(send, slot.slotDate, { ...newAssignment, notifiedAt: null }, 'notifiedAt')
         )
         // Null means someone sending the period's notices got there first.
         if (result) {
-          notification = { sent: result.sent, reason: result.sent ? null : result.error }
+          notification = result.sent
+            ? { sent: true, reason: null }
+            : { sent: false, reason: result.error, mayHaveArrived: result.mayHaveArrived }
           if (result.sent) assignmentNotifiedAt = new Date()
         }
       }

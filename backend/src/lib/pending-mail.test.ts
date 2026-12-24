@@ -69,7 +69,7 @@ describe('recipients left pending by a process that stopped', () => {
     expect(await pendingCount(slow.id)).toBe(20)
     expect(await pendingCount(fresh.id)).toBe(2)
     expect(await pendingCount(neverStarted.id)).toBe(0)
-    expect(await reason(stopped.id)).toBe('The server restarted, so this was not sent.')
+    expect(await reason(stopped.id)).toBe('Sending was interrupted before this was sent.')
     // With no record of any send, an earlier version may have been sending it.
     expect(await reason(neverStarted.id)).toContain('may or may not have arrived')
   })

@@ -148,8 +148,9 @@ POST .../periods/:id/publish sends notification emails to assigned members whose
 then returns `{ "id": "...", "status": "PUBLISHED" }`.
 POST .../periods/:id/notify does the same later, for dates from today on, and the period page offers it as
 **Email them now**. Each notice is claimed in the database before it is sent, so it is not sent twice. One that
-may have arrived counts as sent and is listed by name, to be checked with that person. Both leave out people
-who have no email address or have email turned off now; the period page names them.
+may have arrived counts as sent and is listed by name, to be checked with that person. The later one leaves out
+people already sent a reminder, and those who have no email address, have email turned off or are marked
+inactive now; the period page names them.
 
 A notice that did not go has its claim given back, waiting a few seconds if the database is away. If the server
 restarts (or the database stays away) between the claim and that, the assignment still reads as told although

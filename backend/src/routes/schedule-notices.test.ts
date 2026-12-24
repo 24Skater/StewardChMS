@@ -351,6 +351,92 @@ describe('sending notices again after publishing', () => {
     expect((await notify()).body.data.notifications.sent).toBe(2)
   })
 
+  withDb('counts a reminder as having told them', async () => {
+    await period('PUBLISHED')
+    await slot(3, { reminderSentAt: day(-1) })
+    expect((await notify()).body.data.notifications.sent).toBe(0)
+    expect(sendMail).not.toHaveBeenCalled()
+  })
+
+  withDb('leaves out people marked inactive', async () => {
+    await period('PUBLISHED')
+    await slot(3, {})
+    await prisma.member.update({ where: { id: memberId }, data: { status: 'inactive' } })
+    try {
+      expect((await notify()).body.data.notifications.sent).toBe(0)
+      expect(sendMail).not.toHaveBeenCalled()
+    } finally {
+      await prisma.member.update({ where: { id: memberId }, data: { status: 'active' } })
+    }
+  })
+
+  withDb('refuses a calendar that is no longer active', async () => {
+    await period('PUBLISHED')
+    await slot(3, {})
+    await prisma.ministryCalendar.update({ where: { id: calendarId }, data: { isActive: false } })
+    try {
+      expect((await notify()).status).toBe(404)
+      expect(sendMail).not.toHaveBeenCalled()
+    } finally {
+      await prisma.ministryCalendar.update({ where: { id: calendarId }, data: { isActive: true } })
+    }
+  })
+
+  withDb('refuses a period asked for under another calendar', async () => {
+    await period('PUBLISHED')
+    await slot(3, {})
+    const mine = await prisma.ministryCalendar.findUniqueOrThrow({ where: { id: calendarId } })
+    const other = await prisma.ministryCalendar.create({
+      data: {
+        orgId,
+        name: 'Other',
+        ministryId: mine.ministryId,
+        shareToken: `other-${Date.now()}`,
+        createdById: USER.id,
+      },
+    })
+    try {
+      const res = await request(app)
+        .post(`/api/ministry-calendars/${other.id}/periods/${periodId}/notify`)
+        .set(auth())
+      expect(res.status).toBe(404)
+      expect(sendMail).not.toHaveBeenCalled()
+    } finally {
+      await prisma.ministryCalendar.delete({ where: { id: other.id } })
+    }
+  })
+
+  withDb('goes by today where the church is', async () => {
+    await period('PUBLISHED')
+    const row = await prisma.scheduleSlot.create({
+      data: { orgId, periodId, slotDate: new Date(2031, 2, 10, 12) },
+    })
+    await prisma.slotAssignment.create({ data: { orgId, slotId: row.id, assignedById: USER.id, memberId } })
+    const key = { orgId, category: 'church', key: 'timezone' }
+    const value = 'Pacific/Kiritimati'
+    await prisma.setting.upsert({ where: { org_category_key: key }, update: { value }, create: { ...key, value } })
+    // Still the 10th here, already the 11th there.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2031-03-10T11:00:00Z') })
+    try {
+      expect((await request(app).get(url()).set(auth())).body.data.today).toBe('2031-03-11')
+      expect((await notify()).body.data.notifications.sent).toBe(0)
+      expect(sendMail).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      await prisma.setting.deleteMany({ where: { orgId, category: 'church', key: 'timezone' } })
+    }
+  })
+
+  withDb('says when the server may have the message to one just assigned', async () => {
+    await period('PUBLISHED')
+    const slotId = await slot(3)
+    sendMail.mockImplementation(async () => {
+      transportLog.debug({ tnx: 'server' }, '354 go ahead')
+      throw Object.assign(new Error('closed'), { code: 'ECONNECTION' })
+    })
+    expect((await assign(slotId)).body.data.notification).toMatchObject({ sent: false, mayHaveArrived: true })
+  })
+
   withDb('sends once when two people press it at once', async () => {
     await period('PUBLISHED')
     await slot(3, {})

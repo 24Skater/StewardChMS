@@ -36,7 +36,8 @@ export function SendAgain({ messageId, failed, unknown, cannotEmail }: SendAgain
           )}
           {cannotEmail > 0 && (
             <p>
-              {people(cannotEmail)} cannot be emailed: there is no email address, or email is turned off.
+              {people(cannotEmail)} cannot be emailed: there is no email address, email is turned off, or they are marked
+              inactive.
             </p>
           )}
           {notReached + unknown > 0 && (

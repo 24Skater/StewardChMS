@@ -236,7 +236,7 @@ async function requeueFailed(messageId: string, includeUnknown: boolean) {
 function nothingToSend(unknown: number, cannotEmail: number): string {
   if (unknown) return 'The only people left may already have this message. To send to them anyway, tick the box first.'
   if (cannotEmail) {
-    return 'Nothing to send again: those who did not get it cannot be emailed now. They have no email address, or have turned email off.'
+    return 'Nothing to send again: those who did not get it cannot be emailed now. They have no email address, have turned email off, or are marked inactive.'
   }
   return 'Nothing to send again: nobody is marked as failed.'
 }

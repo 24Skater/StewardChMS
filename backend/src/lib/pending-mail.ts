@@ -4,7 +4,7 @@ import { MAY_HAVE_ARRIVED } from './mail.js'
 /** Marks a pending recipient as taken by a run, so that no other run sends it too. */
 export const SENDING = 'Sending'
 
-const NOT_SENT = 'The server restarted, so this was not sent.'
+const NOT_SENT = 'Sending was interrupted before this was sent.'
 const CUT_OFF = `The server stopped while sending this, so it ${MAY_HAVE_ARRIVED}.`
 // What earlier versions wrote for everyone, including the one they were sending.
 const OLD_RESTART = 'The server restarted before this was sent.'

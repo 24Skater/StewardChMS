@@ -51,7 +51,7 @@ const calendarDay = (date: Date, timeZone?: string): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 
 /** Today where the church is, or where the server is if the church's timezone is unusable. */
-async function churchToday(): Promise<string> {
+export async function churchToday(): Promise<string> {
   const saved = await prisma.setting.findFirst({ where: { category: 'church', key: 'timezone' } })
   try {
     return calendarDay(new Date(), String(saved?.value || '') || undefined)
@@ -145,7 +145,11 @@ export async function notifyUpcoming(slots: ReachableSlot[]) {
   return notifyAssigned(
     slots.filter(
       ({ slotDate, assignment }) =>
-        calendarDay(slotDate) >= today && assignment && canBeEmailed(assignment.member)
+        calendarDay(slotDate) >= today &&
+        // Someone already reminded knows the date.
+        assignment &&
+        !assignment.reminderSentAt &&
+        canBeEmailed(assignment.member)
     )
   )
 }
