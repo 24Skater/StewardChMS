@@ -1,4 +1,5 @@
-import { enterOrg } from '../lib/org-context.js'
+import { aroundAll } from 'vitest'
+import { runInOrg } from '../lib/org-context.js'
 import { TEST_ORG_ID } from './org.js'
 
 /**
@@ -13,7 +14,8 @@ import { TEST_ORG_ID } from './org.js'
  * Requests made through supertest still resolve their own organization the
  * normal way; this covers only the test's own direct calls.
  */
-enterOrg({ orgId: TEST_ORG_ID, slug: 'test' })
+// Wraps each file's run: from Node 24, a context entered when this module loads never reaches the tests.
+aroundAll((runSuite) => runInOrg({ orgId: TEST_ORG_ID, slug: 'test' }, runSuite))
 
 // A developer's own backend/.env must never be what a test sends mail with.
 // Empty rather than deleted: Prisma loads .env for any variable that is absent.

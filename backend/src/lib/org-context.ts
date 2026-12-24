@@ -56,19 +56,6 @@ export function requireOrgId(): string {
 }
 
 /**
- * Enters an organization for the rest of this execution, without a callback to
- * wrap.
- *
- * `runInOrg` is the right tool almost everywhere, because a scope with an end
- * is a scope you cannot forget to leave. This exists for the one place with no
- * function to wrap: a test process, which wants every direct database call in
- * the file to belong to the test church.
- */
-export function enterOrg(context: OrgContext): void {
-  storage.enterWith(context)
-}
-
-/**
  * Runs `fn` with no organization in context, so the guard demands an explicit
  * `orgId` instead of supplying one.
  *
