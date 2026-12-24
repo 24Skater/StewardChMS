@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -21,6 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../components/ui/select'
+import { FormError } from '../../components/ui/form-error'
+import { failureMessage } from '../../lib/failure-message'
 
 const donationSchema = z.object({
   memberId: z.string().optional(),
@@ -35,6 +38,7 @@ const donationSchema = z.object({
 type DonationFormData = z.infer<typeof donationSchema>
 
 export default function DonationFormPage() {
+  const [saveError, setSaveError] = useState('')
   const { id } = useParams()
   const navigate = useNavigate()
   const isEditing = !!id
@@ -78,6 +82,7 @@ export default function DonationFormPage() {
   }, [existingDonation, isEditing, reset])
 
   const onSubmit = async (data: DonationFormData) => {
+    setSaveError('')
     try {
       const payload = {
         memberId: data.memberId || null,
@@ -97,7 +102,7 @@ export default function DonationFormPage() {
       navigate('/giving')
     } catch (error) {
       console.error('Failed to save donation:', error)
-      alert('Failed to save donation')
+      setSaveError(failureMessage(error, 'Could not save the donation. Check the fields and try again.'))
     }
   }
 
@@ -206,6 +211,8 @@ export default function DonationFormPage() {
           <Label className="text-[var(--st-fg)]">Note</Label>
           <Textarea {...register('note')} placeholder="Optional note" className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]" />
         </div>
+
+        <FormError message={saveError} />
 
         <div className="flex gap-4">
           <Button type="submit" disabled={isSubmitting} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">

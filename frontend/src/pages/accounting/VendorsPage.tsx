@@ -19,8 +19,12 @@ import {
   TableRow,
 } from '../../components/ui/table'
 import { Vendor } from '../../lib/api'
+import { FormError } from '../../components/ui/form-error'
+import { failureMessage } from '../../lib/failure-message'
 
 export default function VendorsPage() {
+  const [saveError, setSaveError] = useState('')
+  const [deleteError, setDeleteError] = useState('')
   const { data, isLoading, error } = useVendors()
   const createMutation = useCreateVendor()
   const updateMutation = useUpdateVendor()
@@ -41,6 +45,7 @@ export default function VendorsPage() {
   const handleOpenCreate = () => {
     setEditingVendor(null)
     setFormData({ name: '', email: '', phone: '', street: '', city: '', state: '', zip: '' })
+    setSaveError('')
     setIsDialogOpen(true)
   }
 
@@ -55,11 +60,13 @@ export default function VendorsPage() {
       state: vendor.state || '',
       zip: vendor.zip || '',
     })
+    setSaveError('')
     setIsDialogOpen(true)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setSaveError('')
     try {
       const payload = {
         name: formData.name,
@@ -79,17 +86,18 @@ export default function VendorsPage() {
       setIsDialogOpen(false)
     } catch (error) {
       console.error('Failed to save vendor:', error)
-      alert('Failed to save vendor')
+      setSaveError(failureMessage(error, 'Could not save the vendor. Check the fields and try again.'))
     }
   }
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this vendor?')) {
+      setDeleteError('')
       try {
         await deleteMutation.mutateAsync(id)
       } catch (error) {
         console.error('Failed to delete vendor:', error)
-        alert('Cannot delete vendor with existing transactions')
+        setDeleteError(failureMessage(error, 'Could not delete the vendor. Try again.'))
       }
     }
   }
@@ -173,6 +181,8 @@ export default function VendorsPage() {
                   />
                 </div>
               </div>
+              <FormError message={saveError} />
+
               <div className="flex gap-2 justify-end">
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-[var(--st-border)] text-[var(--st-fg)]">
                   Cancel
@@ -185,6 +195,8 @@ export default function VendorsPage() {
           </DialogContent>
         </Dialog>
       </div>
+
+      <FormError message={deleteError} />
 
       {isLoading ? (
         <div className="text-center py-8 text-[var(--st-muted)]">Loading...</div>
