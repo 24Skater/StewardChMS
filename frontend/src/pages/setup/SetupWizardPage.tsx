@@ -89,7 +89,7 @@ const CURRENCIES = [
 
 function SetupWizardPage() {
   const navigate = useNavigate()
-  const { setUser, setToken } = useAuth()
+  const { user, isLoading: authLoading, setUser, setToken } = useAuth()
   const { resolvedTheme } = useTheme()
   const [currentStep, setCurrentStep] = useState(1)
   const [error, setError] = useState<string | null>(null)
@@ -111,6 +111,16 @@ function SetupWizardPage() {
       navigate('/login')
     }
   }, [status, navigate])
+
+  // After a reload step 1 is already done and would refuse to run again.
+  const resuming = Boolean(status?.needsSetup && status.hasPrimaryAdmin) && currentStep === 1 && step1Mutation.isIdle
+  useEffect(() => {
+    if (!resuming || authLoading) return
+    if (!user) navigate('/login', { replace: true, state: { from: { pathname: '/setup' } } })
+    else if (user.permissions.includes('admin.access')) setCurrentStep(2)
+    // Sign-in would only send them straight back here.
+    else navigate('/dashboard', { replace: true })
+  }, [resuming, authLoading, user, navigate])
 
   // Step 1 Form
   const step1Form = useForm<Step1Data>({
@@ -222,7 +232,7 @@ function SetupWizardPage() {
     }
   }
 
-  if (statusLoading) {
+  if (statusLoading || resuming) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--st-bg)]">
         <div className="text-[var(--st-muted)]">Loading...</div>

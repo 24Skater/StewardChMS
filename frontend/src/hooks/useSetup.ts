@@ -5,6 +5,7 @@ const API_BASE = '/api'
 
 interface SetupStatus {
   needsSetup: boolean
+  hasPrimaryAdmin: boolean
   hasUsers: boolean
   isComplete: boolean
 }
