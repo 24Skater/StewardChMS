@@ -19,6 +19,8 @@ import {
   TableRow,
 } from '../../components/ui/table'
 import { PurchaseOrderStatus } from '../../lib/api'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -51,10 +53,11 @@ export default function PurchaseOrdersPage() {
   })
 
   const deleteMutation = useDeletePurchaseOrder()
+  const { deleteError, runDelete } = useDeleteAction()
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this purchase order?')) {
-      await deleteMutation.mutateAsync(id)
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the purchase order. Try again.')
     }
   }
 
@@ -72,6 +75,8 @@ export default function PurchaseOrdersPage() {
           </Button>
         </Link>
       </div>
+
+      <FormError message={deleteError} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg">

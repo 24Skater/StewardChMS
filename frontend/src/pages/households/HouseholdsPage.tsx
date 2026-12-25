@@ -28,11 +28,14 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { downloadCSV, generateExportFilename, formatDate } from '@/lib/csv'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function HouseholdsPage() {
   const { data, isLoading, error } = useHouseholds()
   const createMutation = useCreateHousehold()
   const deleteMutation = useDeleteHousehold()
+  const { deleteError, runDelete } = useDeleteAction()
 
   const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [newHouseholdName, setNewHouseholdName] = useState('')
@@ -81,11 +84,7 @@ function HouseholdsPage() {
 
   const handleDelete = async (id: string, name: string | null) => {
     if (window.confirm(`Are you sure you want to delete the household "${name || 'Unnamed'}"? This will NOT delete the members, only the household grouping.`)) {
-      try {
-        await deleteMutation.mutateAsync(id)
-      } catch (error) {
-        console.error('Failed to delete household:', error)
-      }
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the household. Try again.')
     }
   }
 
@@ -206,6 +205,8 @@ function HouseholdsPage() {
         </Dialog>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-3">

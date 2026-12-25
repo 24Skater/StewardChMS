@@ -41,6 +41,8 @@ import {
   SelectValue,
 } from '../../components/ui/select'
 import type { WorshipPlanItem } from '../../lib/api'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 // Registration form schema
 const registrationSchema = z.object({
@@ -93,6 +95,7 @@ export default function OccurrenceDetailPage() {
   const createWorshipPlanMutation = useCreateWorshipPlan()
   const createWorshipPlanItemMutation = useCreateWorshipPlanItem()
   const deleteWorshipPlanItemMutation = useDeleteWorshipPlanItem()
+  const { deleteError, runDelete } = useDeleteAction()
   const reorderWorshipPlanItemsMutation = useReorderWorshipPlanItems()
 
   const [showRegistrationForm, setShowRegistrationForm] = useState(false)
@@ -236,14 +239,10 @@ export default function OccurrenceDetailPage() {
 
   const handleDeleteWorshipItem = async (itemId: string) => {
     if (!id) return
-    try {
-      await deleteWorshipPlanItemMutation.mutateAsync({
-        itemId,
-        occurrenceId: id,
-      })
-    } catch (error) {
-      console.error('Failed to delete worship item:', error)
-    }
+    await runDelete(
+      () => deleteWorshipPlanItemMutation.mutateAsync({ itemId, occurrenceId: id }),
+      'Could not remove the item. Try again.'
+    )
   }
 
   const handleMoveItem = async (item: WorshipPlanItem, direction: 'up' | 'down') => {
@@ -353,7 +352,7 @@ export default function OccurrenceDetailPage() {
               {showRegistrationForm && (
                 <form
                   onSubmit={registrationForm.handleSubmit(handleRegistration)}
-                  className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-surfaceMuted)]"
+                  className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-bg)]"
                 >
                   <div className="space-y-2">
                     <Label className="text-[var(--st-fg)]">Type</Label>
@@ -489,7 +488,7 @@ export default function OccurrenceDetailPage() {
               {showCheckInForm && (
                 <form
                   onSubmit={checkInForm.handleSubmit(handleCheckIn)}
-                  className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-surfaceMuted)]"
+                  className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-bg)]"
                 >
                   <div className="space-y-2">
                     <Label className="text-[var(--st-fg)]">Type</Label>
@@ -592,6 +591,7 @@ export default function OccurrenceDetailPage() {
             )}
           </CardHeader>
           <CardContent>
+            <FormError message={deleteError} />
             {!worshipPlan ? (
               <div className="text-center py-8">
                 <p className="text-[var(--st-muted)] mb-4">No worship plan created yet</p>
@@ -602,7 +602,7 @@ export default function OccurrenceDetailPage() {
                 {showWorshipItemForm && (
                   <form
                     onSubmit={worshipItemForm.handleSubmit(handleAddWorshipItem)}
-                    className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-surfaceMuted)]"
+                    className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-bg)]"
                   >
                     <div className="space-y-2">
                       <Label className="text-[var(--st-fg)]">Type</Label>
@@ -722,6 +722,7 @@ export default function OccurrenceDetailPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => handleDeleteWorshipItem(item.id)}
+                            aria-label={`Remove ${item.title}`}
                             className="text-[var(--st-muted)] hover:text-[var(--st-danger)]"
                           >
                             ×

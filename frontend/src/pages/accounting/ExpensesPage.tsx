@@ -23,6 +23,7 @@ import { getExpenses } from '@/lib/api'
 import { downloadCSV, generateExportFilename, formatCentsToDollars, formatDate as formatDateExport } from '@/lib/csv'
 import { FormError } from '@/components/ui/form-error'
 import { failureMessage } from '@/lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -34,7 +35,7 @@ function formatDate(dateStr: string): string {
 
 export default function ExpensesPage() {
   const [exportError, setExportError] = useState('')
-  const [deleteError, setDeleteError] = useState('')
+  const { deleteError, runDelete } = useDeleteAction()
   const [page, setPage] = useState(1)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -98,13 +99,7 @@ export default function ExpensesPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this expense?')) {
-      setDeleteError('')
-      try {
-        await deleteMutation.mutateAsync(id)
-      } catch (error) {
-        console.error('Failed to delete expense:', error)
-        setDeleteError(failureMessage(error, 'Could not delete the expense. Try again.'))
-      }
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the expense. Try again.')
     }
   }
 

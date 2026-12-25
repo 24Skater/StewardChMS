@@ -12,6 +12,8 @@ import {
   TableHeader,
   TableRow,
 } from '../../components/ui/table'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 export default function SongsPage() {
   const [search, setSearch] = useState('')
@@ -24,15 +26,12 @@ export default function SongsPage() {
   })
 
   const deleteMutation = useDeleteSong()
+  const { deleteError, runDelete } = useDeleteAction()
 
   const handleDelete = async (id: string, title: string) => {
     if (!window.confirm(`Are you sure you want to delete "${title}"?`)) return
 
-    try {
-      await deleteMutation.mutateAsync(id)
-    } catch (error) {
-      console.error('Failed to delete song:', error)
-    }
+    await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the song. Try again.')
   }
 
   return (
@@ -45,6 +44,8 @@ export default function SongsPage() {
           </Button>
         </Link>
       </div>
+
+      <FormError message={deleteError} />
 
       {/* Search */}
       <Card className="border-[var(--st-border)] bg-[var(--st-surface)]/50">

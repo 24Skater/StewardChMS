@@ -22,10 +22,11 @@ import {
 import { Fund } from '../../lib/api'
 import { FormError } from '../../components/ui/form-error'
 import { failureMessage } from '../../lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 export default function FundsPage() {
   const [saveError, setSaveError] = useState('')
-  const [deleteError, setDeleteError] = useState('')
+  const { deleteError, runDelete } = useDeleteAction()
   const { data, isLoading, error } = useFunds()
   const createMutation = useCreateFund()
   const updateMutation = useUpdateFund()
@@ -81,13 +82,7 @@ export default function FundsPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this fund?')) {
-      setDeleteError('')
-      try {
-        await deleteMutation.mutateAsync(id)
-      } catch (error) {
-        console.error('Failed to delete fund:', error)
-        setDeleteError(failureMessage(error, 'Could not delete the fund. Try again.'))
-      }
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the fund. Try again.')
     }
   }
 

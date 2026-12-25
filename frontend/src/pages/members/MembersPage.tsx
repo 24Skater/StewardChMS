@@ -29,6 +29,7 @@ import { MemberStatus, getMembers, Member } from '@/lib/api'
 import { downloadCSV, generateExportFilename, formatDate } from '@/lib/csv'
 import { FormError } from '@/components/ui/form-error'
 import { failureMessage } from '@/lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function MembersPage() {
   const [exportError, setExportError] = useState('')
@@ -41,6 +42,7 @@ function MembersPage() {
 
   const { data, isLoading, error } = useMembers({ search, status, page, limit: 20 })
   const deleteMutation = useDeleteMember()
+  const { deleteError, runDelete } = useDeleteAction()
   const [isExporting, setIsExporting] = useState(false)
 
   const handleSearch = (e: React.FormEvent) => {
@@ -74,7 +76,7 @@ function MembersPage() {
 
   const handleDelete = async (id: string, name: string) => {
     if (window.confirm(`Are you sure you want to delete ${name}?`)) {
-      deleteMutation.mutate(id)
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the member. Try again.')
     }
   }
 
@@ -197,6 +199,8 @@ function MembersPage() {
           </Link>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       <FormError message={exportError} />
 

@@ -22,6 +22,7 @@ import { PledgeStatus, getPledges } from '../../lib/api'
 import { downloadCSV, generateExportFilename, formatCentsToDollars, formatDate as formatDateExport } from '@/lib/csv'
 import { FormError } from '@/components/ui/form-error'
 import { failureMessage } from '@/lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -52,6 +53,7 @@ export default function PledgesPage() {
   })
 
   const deleteMutation = useDeletePledge()
+  const { deleteError, runDelete } = useDeleteAction()
   const [isExporting, setIsExporting] = useState(false)
 
   const handleExport = async () => {
@@ -99,7 +101,7 @@ export default function PledgesPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this pledge?')) {
-      await deleteMutation.mutateAsync(id)
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the pledge. Try again.')
     }
   }
 
@@ -127,6 +129,7 @@ export default function PledgesPage() {
       </div>
 
       <FormError message={exportError} />
+      <FormError message={deleteError} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-[var(--st-surface)] rounded-lg border border-[var(--st-border)]">

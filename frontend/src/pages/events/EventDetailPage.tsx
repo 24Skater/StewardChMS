@@ -14,12 +14,14 @@ import {
 import { useState } from 'react'
 import { FormError } from '../../components/ui/form-error'
 import { failureMessage } from '../../lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 export default function EventDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { data: event, isLoading, error } = useEvent(id)
   const deleteMutation = useDeleteEvent()
+  const { deleteError, runDelete } = useDeleteAction()
   const generateMutation = useGenerateOccurrences()
   const [generating, setGenerating] = useState(false)
   const [generated, setGenerated] = useState('')
@@ -63,12 +65,8 @@ export default function EventDetailPage() {
       return
     }
 
-    try {
-      await deleteMutation.mutateAsync(id)
-      navigate('/events')
-    } catch (error) {
-      console.error('Failed to delete event:', error)
-    }
+    const isDeleted = await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the event. Try again.')
+    if (isDeleted) navigate('/events')
   }
 
   const handleGenerateOccurrences = async () => {
@@ -145,6 +143,7 @@ export default function EventDetailPage() {
       </div>
 
       <FormError message={generateError} />
+      <FormError message={deleteError} />
       <p role="status" className="text-sm text-[var(--st-fg)] empty:!m-0">{generated}</p>
 
       {/* Event Details */}

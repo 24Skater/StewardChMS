@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/context/AuthContext'
 import { MemberStatus } from '@/lib/api'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function MemberDetailPage() {
   const { id } = useParams()
@@ -14,6 +16,7 @@ function MemberDetailPage() {
   const { user } = useAuth()
   const { data: member, isLoading, error } = useMember(id || '')
   const deleteMutation = useDeleteMember()
+  const { deleteError, runDelete } = useDeleteAction()
   const { data: optIn } = useMemberOptIn(id || '')
   const optInMutation = useUpdateMemberOptIn()
 
@@ -23,8 +26,8 @@ function MemberDetailPage() {
   const handleDelete = async () => {
     if (!member) return
     if (window.confirm(`Are you sure you want to delete ${member.firstName} ${member.lastName}?`)) {
-      await deleteMutation.mutateAsync(member.id)
-      navigate('/members')
+      const isDeleted = await runDelete(() => deleteMutation.mutateAsync(member.id), 'Could not delete the member. Try again.')
+      if (isDeleted) navigate('/members')
     }
   }
 
@@ -90,6 +93,8 @@ function MemberDetailPage() {
           </Button>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Contact Information */}

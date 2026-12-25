@@ -20,6 +20,8 @@ import {
 } from '../../components/ui/dialog'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
 import { Product, CreateProductData } from '../../lib/api'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -41,6 +43,7 @@ export default function ProductsPage() {
   const createMutation = useCreateProduct()
   const updateMutation = useUpdateProduct()
   const deleteMutation = useDeleteProduct()
+  const { deleteError, runDelete } = useDeleteAction()
 
   const openDialog = (product?: Product) => {
     if (product) {
@@ -84,7 +87,7 @@ export default function ProductsPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to deactivate this product?')) {
-      await deleteMutation.mutateAsync(id)
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not deactivate the product. Try again.')
     }
   }
 
@@ -107,6 +110,8 @@ export default function ProductsPage() {
           </Button>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       {isLoading && <div className="text-center py-8 text-[var(--st-muted)]">Loading...</div>}
 

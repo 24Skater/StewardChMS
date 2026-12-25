@@ -18,6 +18,8 @@ import {
 } from '../../components/ui/table'
 import { InvoiceStatus } from '../../lib/api'
 import { generateInvoicePDF } from '../../lib/pdf'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -42,6 +44,7 @@ export default function InvoiceDetailPage() {
   const { data: invoice, isLoading, error } = useInvoice(id || '')
   const updateMutation = useUpdateInvoice()
   const deleteMutation = useDeleteInvoice()
+  const { deleteError, runDelete } = useDeleteAction()
 
   const handleStatusChange = async (newStatus: InvoiceStatus) => {
     if (invoice) {
@@ -51,8 +54,8 @@ export default function InvoiceDetailPage() {
 
   const handleDelete = async () => {
     if (confirm('Are you sure you want to delete this invoice?')) {
-      await deleteMutation.mutateAsync(id!)
-      navigate('/invoices')
+      const isDeleted = await runDelete(() => deleteMutation.mutateAsync(id!), 'Could not delete the invoice. Try again.')
+      if (isDeleted) navigate('/invoices')
     }
   }
 
@@ -88,6 +91,8 @@ export default function InvoiceDetailPage() {
           </Button>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       <div className="grid grid-cols-2 gap-6 mb-6">
         <div className="border rounded-lg p-4">

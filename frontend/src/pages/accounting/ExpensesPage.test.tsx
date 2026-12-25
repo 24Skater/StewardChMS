@@ -43,6 +43,7 @@ function renderPage() {
 describe('ExpensesPage delete', () => {
   beforeEach(() => {
     deleteExpense.mockReset()
+    vi.restoreAllMocks()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
@@ -67,5 +68,15 @@ describe('ExpensesPage delete', () => {
       expect(screen.getByText('Could not delete the expense. Try again.')).toBeInTheDocument()
     )
     expect(screen.getByText('Supplies')).toBeInTheDocument()
+  })
+
+  it('says so at once when the browser is offline, instead of queueing the delete', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderPage()
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete the expense. Try again.')
+    expect(deleteExpense).not.toHaveBeenCalled()
   })
 })

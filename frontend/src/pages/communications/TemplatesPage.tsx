@@ -30,6 +30,8 @@ import {
 } from '../../components/ui/alert-dialog'
 import { Badge } from '../../components/ui/badge'
 import { MessageChannel } from '../../lib/api'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 export default function TemplatesPage() {
   const [channelFilter, setChannelFilter] = useState<MessageChannel | ''>('')
@@ -39,9 +41,10 @@ export default function TemplatesPage() {
   })
   
   const deleteMutation = useDeleteMessageTemplate()
+  const { deleteError, runDelete } = useDeleteAction()
 
   const handleDelete = async (id: string) => {
-    await deleteMutation.mutateAsync(id)
+    await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the template. Try again.')
   }
 
   if (isLoading) {
@@ -73,6 +76,8 @@ export default function TemplatesPage() {
           </Link>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       <div className="mb-6 flex gap-4">
         <Select

@@ -21,10 +21,11 @@ import {
 import { Vendor } from '../../lib/api'
 import { FormError } from '../../components/ui/form-error'
 import { failureMessage } from '../../lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 export default function VendorsPage() {
   const [saveError, setSaveError] = useState('')
-  const [deleteError, setDeleteError] = useState('')
+  const { deleteError, runDelete } = useDeleteAction()
   const { data, isLoading, error } = useVendors()
   const createMutation = useCreateVendor()
   const updateMutation = useUpdateVendor()
@@ -92,13 +93,7 @@ export default function VendorsPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this vendor?')) {
-      setDeleteError('')
-      try {
-        await deleteMutation.mutateAsync(id)
-      } catch (error) {
-        console.error('Failed to delete vendor:', error)
-        setDeleteError(failureMessage(error, 'Could not delete the vendor. Try again.'))
-      }
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the vendor. Try again.')
     }
   }
 
