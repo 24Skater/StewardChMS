@@ -63,10 +63,10 @@ function MemberDetailPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold text-[var(--st-fg)]">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="min-w-0 break-words text-3xl font-bold text-[var(--st-fg)]">
               {member.firstName} {member.lastName}
             </h1>
             {getStatusBadge(member.status)}
@@ -100,7 +100,7 @@ function MemberDetailPage() {
           <CardContent className="space-y-4">
             <div>
               <p className="text-sm text-[var(--st-muted)]">Email</p>
-              <p className="text-[var(--st-fg)]">{member.email || '—'}</p>
+              <p className="[overflow-wrap:anywhere] text-[var(--st-fg)]">{member.email || '—'}</p>
               {optIn && (
                 <label className="mt-2 flex items-center gap-2 text-sm text-[var(--st-fg)]">
                   <Checkbox
@@ -112,6 +112,20 @@ function MemberDetailPage() {
                   />
                   Send email to this person
                 </label>
+              )}
+              {optIn?.unsubscribedAt && (
+                <p className="mt-1 text-sm text-[var(--st-fg)]">
+                  Unsubscribed from church-wide email on {new Date(optIn.unsubscribedAt).toLocaleDateString()}. Schedule
+                  notices still go. Only they can subscribe again, from the link in an earlier email. Links sent before a
+                  change of the server&apos;s JWT_SECRET no longer work.
+                </p>
+              )}
+              {optIn?.addressUnsubscribed && (
+                <p className="mt-1 text-sm text-[var(--st-fg)]">
+                  This address has unsubscribed from church-wide email, so church-wide messages skip this person. Schedule
+                  notices still go. Subscribing again takes the link in an earlier church email sent to this address. If
+                  they have none, nothing here can turn it back on: use a different address for them.
+                </p>
               )}
               {optInMutation.error && (
                 <p role="alert" className="mt-1 text-sm text-[var(--st-danger)]">

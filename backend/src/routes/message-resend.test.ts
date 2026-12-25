@@ -23,7 +23,7 @@ const sender = () => as('communications.send', 'communications.view')
 const saved = { ...process.env }
 vi.setConfig({ testTimeout: 20_000 })
 
-const LOST = 'The server stopped while sending this, so it may or may not have arrived.'
+const LOST = 'Sending was interrupted while this was going out, so it may or may not have arrived.'
 const ids: string[] = []
 const address = (n: number) => `resend${n}@test.example.com`
 
@@ -132,7 +132,7 @@ describe('sending a message again', () => {
           async () => {
             const [{ waiting }] = await prisma.$queryRaw<{ waiting: bigint }[]>`
               SELECT count(*) AS waiting FROM pg_stat_activity
-              WHERE wait_event_type = 'Lock' AND query ILIKE '%message_recipients%'`
+              WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%message_recipients%'`
             expect(Number(waiting)).toBe(2)
           },
           { timeout: 4000 }

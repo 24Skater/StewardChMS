@@ -110,6 +110,19 @@ export const apiRateLimiter = rateLimit({
 })
 
 /**
+ * The unsubscribe page. It is outside /api, and a mail provider posts one-click
+ * requests for many people from few addresses. It may not repeat a refused one,
+ * and the reader would think they were out, so the limit is generous.
+ */
+export const unsubscribeRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 600,
+  message: 'Too many requests. Please wait a minute and try again.',
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+
+/**
  * Rate limiter for bulk operations (imports, exports).
  */
 export const bulkOperationRateLimiter = rateLimit({

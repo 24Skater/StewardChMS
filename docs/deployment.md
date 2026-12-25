@@ -223,6 +223,7 @@ Stop if `migrate` fails: the old version is still running. Use these commands ra
 - Scheduling notices and reminders now respect each member's email switch, on the member's page. Reminders go only for published periods, and never for past dates.
 - Reset links are no longer written to the log. If you copied them from there, set up email.
 - Links in emails start with `CORS_ORIGIN`. Set it to the address people actually open.
+- Messages to members now end with an unsubscribe link, unless `CORS_ORIGIN` is unset or `localhost`. It opens a page under `/public/`, so a proxy that serves the app without the bundled nginx must forward `/public/*` to the backend as well as `/api/*`.
 - Text messages are turned off. There never was a text message service behind them; old records stay readable.
 - Messages sent before this upgrade show "sent" but never left the server.
 
@@ -407,7 +408,7 @@ The environment wins even when it is incomplete: with `EMAIL_SERVER_HOST` set an
 
 With the environment account, each message is sent as **the church's From Name** (or its church name) at the `EMAIL_FROM` address, and **replies go to the church's From Email** if it has one.
 
-**Hosted installs** (with `PLATFORM_ROOT_DOMAIN` set) must use the environment account: a church's saved mail server is never connected to. Links in emails use the church's own address, `https://{slug}-stewardchms.app.<root>`. Self-hosted installs use `CORS_ORIGIN`. The address is never taken from the request.
+**Hosted installs** (with `PLATFORM_ROOT_DOMAIN` set) must use the environment account: a church's saved mail server is never connected to. Links in emails use the church's own address, `https://{slug}-stewardchms.app.<root>`. Self-hosted installs use `CORS_ORIGIN`. The address is never taken from the request. Church-wide messages carry an unsubscribe link at that address; see [Unsubscribing](domains/communications.md#unsubscribing).
 
 A mail server's TLS certificate must be valid. Changing the SMTP host in Admin Settings clears the saved password, which then has to be entered again.
 
@@ -682,6 +683,7 @@ These rate limiters protect the API:
 | `accountLoginRateLimiter` | 24 hours | 500 failures per account, from all addresses | `POST /api/auth/login` |
 | `ssoRateLimiter` | 15 min | 5 failures per address | `GET /api/auth/sso/start` and `/callback` |
 | `apiRateLimiter` | 1 min | 100 requests | All `/api/*` routes (global) |
+| `unsubscribeRateLimiter` | 1 min | 600 requests per address | `/public/unsubscribe/*` |
 | `passwordResetRateLimiter` | 1 hour | 10 requests per address | `POST /api/auth/forgot-password` |
 
 Rate limit headers follow the standard `RateLimit-*` format. The Stripe webhook (`POST /api/online-giving/webhook`) is not subject to the general limit.

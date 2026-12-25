@@ -5,6 +5,7 @@ import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
 import { EMAIL_NOT_SET_UP, emailProblem, emailSource, sendEmail } from '../lib/mail.js'
+import { unsubscribeProblem } from '../lib/unsubscribe.js'
 import { rootDomain } from '../lib/platform-domain.js'
 
 const router = Router()
@@ -84,7 +85,12 @@ router.get('/', async (_req: Request, res: Response) => {
 // ============================================
 router.get('/email/status', async (_req: Request, res: Response) => {
   try {
-    res.json({ source: await emailSource(), hosted: rootDomain() !== null, problem: emailProblem() })
+    res.json({
+      source: await emailSource(),
+      hosted: rootDomain() !== null,
+      problem: emailProblem(),
+      unsubscribeProblem: unsubscribeProblem(),
+    })
   } catch (error) {
     console.error('Email status error:', error)
     res.status(500).json({ error: 'Failed to check email' })

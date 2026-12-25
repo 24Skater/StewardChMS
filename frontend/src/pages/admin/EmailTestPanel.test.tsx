@@ -45,6 +45,13 @@ describe('EmailTestPanel', () => {
     expect(screen.queryByText(/choose the provider/)).toBeNull()
   })
 
+  it('warns when messages go out with no unsubscribe link', async () => {
+    const unsubscribeProblem = 'Messages go out with no unsubscribe link.'
+    answer({ source: 'environment', hosted: false, problem: null, unsubscribeProblem }, async () => ({}))
+    show()
+    expect(await screen.findByText(unsubscribeProblem)).toBeTruthy()
+  })
+
   it('says where the test went', async () => {
     answer({ source: 'settings', hosted: false }, async () => ({ sentTo: 'me@example.com' }))
     show()

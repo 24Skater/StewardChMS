@@ -18,6 +18,8 @@ export default defineConfig({
         target: 'http://localhost:3001',
         changeOrigin: true,
       },
+      // The unsubscribe page is served by the backend, as nginx does in Docker.
+      '/public/unsubscribe': 'http://localhost:3001',
     },
   },
 })

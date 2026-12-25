@@ -8,6 +8,8 @@ import { ApiClientError } from '../../lib/api'
 const mutate = vi.fn()
 let stats = { total: 0, sent: 0, pending: 0, failed: 0, unknown: 0, cannotEmail: 0 }
 let resend: object
+let recipients: object[] = []
+let leftOut: number | undefined
 
 let channel = 'email'
 let permissions = ['communications.view', 'communications.send']
@@ -15,11 +17,11 @@ let permissions = ['communications.view', 'communications.send']
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', permissions } }) }))
 vi.mock('../../hooks/useCommunications', () => ({
   useMessage: () => ({
-    data: { id: 'm1', channel, body: 'Hi', createdAt: '2027-01-03T12:00:00.000Z' },
+    data: { id: 'm1', channel, body: 'Hi', createdAt: '2027-01-03T12:00:00.000Z', unsubscribedLeftOut: leftOut },
     isLoading: false,
   }),
   useMessageStats: () => ({ data: stats }),
-  useMessageRecipients: () => ({ data: { recipients: [], totalPages: 1 }, isLoading: false }),
+  useMessageRecipients: () => ({ data: { recipients, totalPages: 1 }, isLoading: false }),
   useResendMessage: () => resend,
 }))
 
@@ -67,6 +69,25 @@ describe('sending again from a message', () => {
     expect(button()).toHaveTextContent('Send again to 3 people')
     await userEvent.click(button()!)
     expect(mutate).toHaveBeenCalledWith(true)
+  })
+
+  it('marks a recipient who has since unsubscribed', () => {
+    const member = { id: 'p1', firstName: 'Ann', lastName: 'Lee', email: 'ann@example.org', phone: null }
+    recipients = [{ id: 'r1', member, deliveryStatus: 'sent', unsubscribedAt: '2027-01-04T12:00:00.000Z' }]
+    renderPage(0, 0)
+    expect(screen.getByText(/Unsubscribed from church-wide email/)).toBeInTheDocument()
+    recipients = []
+  })
+
+  it('marks a recipient whose address unsubscribed, and says who was left out', () => {
+    const member = { id: 'p2', firstName: 'Bo', lastName: 'Lee', email: 'ann@example.org', phone: null }
+    recipients = [{ id: 'r2', member, deliveryStatus: 'sent', unsubscribedAt: null, addressUnsubscribed: true }]
+    leftOut = 2
+    renderPage(0, 0)
+    expect(screen.getByText('Address unsubscribed from church-wide email')).toBeInTheDocument()
+    expect(screen.getByText('2 chosen people were left out because they unsubscribed.')).toBeInTheDocument()
+    recipients = []
+    leftOut = undefined
   })
 
   it('does not count those who cannot be emailed', () => {

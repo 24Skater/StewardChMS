@@ -1,6 +1,8 @@
 /** Emails a message's pending recipients, after the response has gone. */
 import prisma from './prisma.js'
-import { withMailRun, type Send } from './mail.js'
+import { withMailRun, type Mail, type Send } from './mail.js'
+import { unsubscribeUrl } from './unsubscribe.js'
+import { unsubscribedAddresses } from './email-reach.js'
 import { isUnknownResult, SENDING } from './pending-mail.js'
 
 interface StoredMessage {
@@ -28,8 +30,21 @@ function pendingRecipients(messageId: string, ids?: string[]) {
   })
 }
 
+/** The text with the way to stop these emails under it, and the same for the mail program. */
+function withUnsubscribe(memberId: string, email: string, text: string) {
+  const url = unsubscribeUrl(memberId, email)
+  if (!url) return { text }
+  return {
+    text: `${text}\n\n--\nTo stop church-wide emails from us, open this link:\n${url}`,
+    // One-click unsubscribing is only defined for https.
+    ...(url.startsWith('https:') && { unsubscribeUrl: url }),
+  }
+}
+
+const ADDRESS_UNSUBSCRIBED = 'This address has unsubscribed from church-wide emails'
+
 /** The address and text for one recipient, or why they get nothing. */
-async function prepare(recipient: Recipient, body: string): Promise<{ to: string; text: string } | { error: string }> {
+async function prepare(recipient: Recipient, body: string): Promise<Omit<Mail, 'subject'> | { error: string }> {
   const { member } = recipient
   if (member) {
     // Default to opted in if no preference exists
@@ -37,10 +52,14 @@ async function prepare(recipient: Recipient, body: string): Promise<{ to: string
       where: { memberId_channel: { memberId: member.id, channel: 'email' } },
     })
     if (optIn && !optIn.isOptedIn) return { error: 'Member opted out of this channel' }
-    if (member.email) return { to: member.email, text: substituteVariables(body, member) }
+    // Read now, not when the message was written: they may have just unsubscribed.
+    if (optIn?.bulkUnsubscribedAt) return { error: 'Unsubscribed from church-wide emails' }
+    if (member.email && (await unsubscribedAddresses(member.email))(member.email)) return { error: ADDRESS_UNSUBSCRIBED }
+    if (member.email) return { to: member.email, ...withUnsubscribe(member.id, member.email, substituteVariables(body, member)) }
   } else {
     const guest = recipient.guestContact as { name?: string; email?: string } | null
     if (guest?.email) {
+      if ((await unsubscribedAddresses(guest.email))(guest.email)) return { error: ADDRESS_UNSUBSCRIBED }
       return { to: guest.email, text: guest.name ? body.replace(/\{\{firstName\}\}/gi, guest.name) : body }
     }
   }
