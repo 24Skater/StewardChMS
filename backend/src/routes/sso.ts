@@ -27,6 +27,7 @@ import * as client from 'openid-client'
 import prisma from '../lib/prisma.js'
 import { signToken, COOKIE_OPTIONS, COOKIE_NAME } from '../lib/auth.js'
 import { createAuditLog } from '../lib/audit.js'
+import { appBaseUrl } from '../lib/platform-domain.js'
 import { ssoConfig, decideSsoSignIn, type SsoProfileClaims } from '../lib/sso.js'
 import { ssoRateLimiter } from '../middleware/rateLimiter.js'
 
@@ -95,10 +96,12 @@ function redirectUri(req: Request): string {
   return `${selfOrigin(req)}/api/auth/sso/callback`
 }
 
-/** Where the browser lands after the handshake, successful or not. */
-function frontendUrl(path: string): string {
-  const base = (process.env.CORS_ORIGIN || 'http://localhost').replace(/\/+$/, '')
-  return `${base}${path}`
+/**
+ * Where the browser lands after the handshake, successful or not: the church's
+ * own host on the platform, since the session cookie is set there.
+ */
+function frontendUrl(slug: string, path: string): string {
+  return `${appBaseUrl(slug)}${path}`
 }
 
 function clearHandoffCookies(res: Response): void {
@@ -148,7 +151,7 @@ router.get('/start', ssoRateLimiter, async (req: Request, res: Response) => {
     res.redirect(authorizationUrl.href)
   } catch (error) {
     console.error('SSO start error:', error)
-    res.redirect(frontendUrl('/login?error=sso_unavailable'))
+    res.redirect(frontendUrl(req.org.slug, '/login?error=sso_unavailable'))
   }
 })
 
@@ -176,7 +179,7 @@ router.get('/callback', ssoRateLimiter, async (req: Request, res: Response) => {
   if (!codeVerifier || !expectedState || !expectedNonce) {
     // Usually a bookmarked callback or a handshake that took longer than the
     // cookies live. Never treated as a reason to skip the checks.
-    res.redirect(frontendUrl('/login?error=sso_expired'))
+    res.redirect(frontendUrl(org.slug, '/login?error=sso_expired'))
     return
   }
 
@@ -196,7 +199,7 @@ router.get('/callback', ssoRateLimiter, async (req: Request, res: Response) => {
         entityType: 'User',
         metadata: { method: 'sso', reason: decision.reason },
       })
-      res.redirect(frontendUrl('/login?error=sso_unverified'))
+      res.redirect(frontendUrl(org.slug, '/login?error=sso_unverified'))
       return
     }
 
@@ -237,7 +240,7 @@ router.get('/callback', ssoRateLimiter, async (req: Request, res: Response) => {
               : 'Not a member of this organization',
         },
       })
-      res.redirect(frontendUrl('/login?error=sso_no_account'))
+      res.redirect(frontendUrl(org.slug, '/login?error=sso_no_account'))
       return
     }
 
@@ -266,12 +269,12 @@ router.get('/callback', ssoRateLimiter, async (req: Request, res: Response) => {
     })
 
     res.cookie(COOKIE_NAME, accessToken, COOKIE_OPTIONS)
-    res.redirect(frontendUrl('/'))
+    res.redirect(frontendUrl(org.slug, '/'))
   } catch (error) {
     // A failed state or nonce check lands here, as does a refused code. The
     // person sees one message; the reason goes to the log.
     console.error('SSO callback error:', error)
-    res.redirect(frontendUrl('/login?error=sso_failed'))
+    res.redirect(frontendUrl(org.slug, '/login?error=sso_failed'))
   }
 })
 
