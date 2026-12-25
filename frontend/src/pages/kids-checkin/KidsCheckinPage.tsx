@@ -236,7 +236,7 @@ export default function KidsCheckinPage() {
                 {selectedChild && (
                   <div className="space-y-4">
                     {/* Child Info Card */}
-                    <div className="p-4 bg-[var(--st-surfaceMuted)] border border-[var(--st-border)] rounded-lg space-y-2">
+                    <div className="p-4 bg-[var(--st-bg)] border border-[var(--st-border)] rounded-lg space-y-2">
                       <div className="font-medium text-[var(--st-fg)]">
                         {selectedChild.firstName} {selectedChild.lastName}
                       </div>

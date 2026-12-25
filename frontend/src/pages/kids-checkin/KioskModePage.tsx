@@ -406,7 +406,7 @@ export default function KioskModePage() {
           {/* Confirmation */}
           {step === 'confirm' && selectedChild && selectedOccurrence && (
             <div className="space-y-6">
-              <div className="bg-[var(--st-surfaceMuted)] border border-[var(--st-border)] p-6 rounded-lg space-y-2">
+              <div className="bg-[var(--st-bg)] border border-[var(--st-border)] p-6 rounded-lg space-y-2">
                 <div className="text-2xl font-bold text-center text-[var(--st-fg)]">
                   {selectedChild.firstName} {selectedChild.lastName}
                 </div>
@@ -414,7 +414,7 @@ export default function KioskModePage() {
                   {selectedOccurrence.event.title}
                 </div>
                 {selectedChild.allergies && (
-                  <div className="bg-[var(--st-danger)]/10 text-[var(--st-danger)] p-3 rounded-lg text-center border border-[var(--st-danger)]/30">
+                  <div className="bg-[var(--st-surface)] text-[var(--st-danger)] p-3 rounded-lg text-center border border-[var(--st-danger)]/30">
                     Allergies: {selectedChild.allergies}
                   </div>
                 )}
