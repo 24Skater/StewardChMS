@@ -9,7 +9,6 @@ import { runInOrg } from '../lib/org-context.js'
 import {
   addressHash,
   emailReach,
-  stoppedHashes,
   unsubscribedAddresses,
   unsubscribedAt,
   unsubscribedRecords,
@@ -69,13 +68,50 @@ async function churchName(): Promise<string> {
   return String(saved?.value || '') || 'your church'
 }
 
-/** The records one person's choice covers: their own, and any that stops an address of theirs. */
-async function recordsSharing(memberId: string, email: string | null): Promise<string[]> {
+const email = { channel: 'email' as const }
+
+/** Returns how many records changed, so that only a change is logged. */
+async function leave(orgId: string, memberId: string, address: string | null): Promise<number> {
+  const hash = address ? addressHash(address) : null
+  await prisma.optInPreference.createMany({ data: [{ ...email, orgId, memberId }], skipDuplicates: true })
+  // The first date and address stand.
+  const { count } = await prisma.optInPreference.updateMany({
+    where: { ...email, memberId, bulkUnsubscribedAt: null },
+    data: { bulkUnsubscribedAt: new Date(), bulkUnsubscribedAddressHash: hash },
+  })
+  // Somebody else subscribing may have left the date with no address.
+  if (count === 0 && hash) {
+    await prisma.optInPreference.updateMany({
+      where: { ...email, memberId, bulkUnsubscribedAddressHash: null },
+      data: { bulkUnsubscribedAddressHash: hash },
+    })
+  }
+  return count
+}
+
+/**
+ * Clears the choice on their own record and any now at their address. A record
+ * that has since moved elsewhere keeps its choice, and gives up only this address.
+ */
+async function rejoin(memberId: string, address: string | null): Promise<number> {
   const records = await unsubscribedRecords()
-  const own = records.find((r) => r.memberId === memberId)
-  const theirs = new Set([...(own ? stoppedHashes(own) : []), ...(email ? [addressHash(email)] : [])])
-  const others = records.filter((r) => stoppedHashes(r).some((hash) => theirs.has(hash)))
-  return [memberId, ...others.map((r) => r.memberId)]
+  const here = address ? addressHash(address) : null
+  const hashOfNow = (r: (typeof records)[number]) => (r.member.email ? addressHash(r.member.email) : null)
+  const same = records.filter((r) => r.memberId === memberId || (here && hashOfNow(r) === here))
+  const freed = new Set([here, ...same.map((r) => r.bulkUnsubscribedAddressHash)].filter(Boolean))
+  const moved = records.filter((r) => !same.includes(r) && freed.has(r.bulkUnsubscribedAddressHash))
+  await prisma.optInPreference.updateMany({
+    where: { ...email, memberId: { in: same.map((r) => r.memberId) } },
+    data: { bulkUnsubscribedAt: null, bulkUnsubscribedAddressHash: null },
+  })
+  // The address each has now takes the old one's place, so it is kept if staff move them again.
+  for (const record of moved) {
+    await prisma.optInPreference.updateMany({
+      where: { ...email, memberId: record.memberId },
+      data: { bulkUnsubscribedAddressHash: hashOfNow(record) },
+    })
+  }
+  return same.length + moved.length
 }
 
 /** Records the choice. Someone no longer on file is left alone, and told nothing different. */
@@ -83,18 +119,8 @@ async function choose(orgId: string, memberId: string, unsubscribe: boolean): Pr
   const done: View = unsubscribe ? 'unsubscribed' : 'resubscribed'
   const member = await prisma.member.findUnique({ where: { id: memberId }, select: { id: true, ...emailReach } })
   if (!member) return done
-  const email = { channel: 'email' as const }
-  if (unsubscribe) await prisma.optInPreference.createMany({ data: [{ ...email, orgId, memberId }], skipDuplicates: true })
-  const records = unsubscribe ? [memberId] : await recordsSharing(memberId, member.email)
-  // Only a change is written, so the first date and address stand and it is logged once.
-  const { count } = await prisma.optInPreference.updateMany({
-    where: { ...email, memberId: { in: records }, bulkUnsubscribedAt: unsubscribe ? null : { not: null } },
-    data: {
-      bulkUnsubscribedAt: unsubscribe ? new Date() : null,
-      bulkUnsubscribedAddressHash: unsubscribe && member.email ? addressHash(member.email) : null,
-    },
-  })
-  if (count > 0) {
+  const changed = unsubscribe ? await leave(orgId, memberId, member.email) : await rejoin(memberId, member.email)
+  if (changed > 0) {
     const action = unsubscribe ? 'BULK_UNSUBSCRIBED' : 'BULK_RESUBSCRIBED'
     await createAuditLog({ action, entityType: 'Member', entityId: memberId })
   }

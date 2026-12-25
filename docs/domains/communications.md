@@ -218,7 +218,8 @@ Every church-wide email (a message from Communications, including Send again) en
   is the one an unsubscribed record had when it unsubscribed, or has now. Staff see why on their record.
   **Two people who share an inbox:** one can stop church-wide email for both, and either can subscribe both again.
 - So clearing, changing or moving an address does not start the mail again. **Subscribe again** clears the choice on
-  every record that holds the same address, including the record it has since moved away from.
+  the reader's own record and on every record now at that address. A record since moved to another address stays
+  unsubscribed there; only the old address is freed.
 - **An address given to a different person stays stopped.** That person can subscribe again only with a link from an
   earlier email. Somebody who never had one has no way to: give them a different address. There is no staff override.
 - `bulk_unsubscribed_address_hash` is SHA-256 of `orgId:address`, without a secret key, so changing `JWT_SECRET` does

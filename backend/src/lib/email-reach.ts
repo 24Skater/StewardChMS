@@ -38,7 +38,7 @@ export const unsubscribedRecords = (where: Prisma.OptInPreferenceWhereInput = {}
   })
 
 /** An unsubscribed record stops the address it had then and the one it has now. */
-export const stoppedHashes = (record: Awaited<ReturnType<typeof unsubscribedRecords>>[number]) => {
+const stoppedHashes = (record: Awaited<ReturnType<typeof unsubscribedRecords>>[number]) => {
   const hashes = [record.bulkUnsubscribedAddressHash, record.member.email && addressHash(record.member.email)]
   return hashes.filter((hash): hash is string => Boolean(hash))
 }

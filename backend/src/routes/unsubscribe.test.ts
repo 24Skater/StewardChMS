@@ -477,23 +477,56 @@ describe('an unsubscribed address that staff move', () => {
     expect(await reached([next.id, ids[0]])).toEqual([address(0), NEW])
   })
 
-  withDb('is freed on every record that holds it, moved ones too', async () => {
+  withDb('gives up the address on a moved record, which keeps its own choice', async () => {
     await oneClick()
     const next = await person(address(0).toUpperCase())
     await oneClick(link(next.id))
     await request(app).put(`/api/members/${next.id}`).set(staff).send({ email: NEW }).expect(200)
     await request(app).post(`${link()}/subscribe`).expect(200)
-    expect(await preference(next.id)).toMatchObject({ bulkUnsubscribedAt: null, bulkUnsubscribedAddressHash: null })
-    expect(await reached([ids[0], next.id])).toEqual([address(0), NEW])
+    expect((await preference(next.id)).bulkUnsubscribedAt).not.toBeNull()
+    expect(await reached([ids[0], next.id])).toEqual([address(0)])
   })
 
-  withDb('can be subscribed again by whoever has it now, if they hold a link', async () => {
+  withDb('can be subscribed again by whoever has it now, and the one who left stays out', async () => {
     await oneClick()
+    const left = (await preference()).bulkUnsubscribedAt
     await rename(NEW)
     const next = await person(address(0))
     expect((await request(app).get(link(next.id))).text).toContain('Subscribe again')
     await request(app).post(`${link(next.id)}/subscribe`).expect(200)
+    expect((await preference()).bulkUnsubscribedAt).toEqual(left)
+    expect(await reached([next.id, ids[0]])).toEqual([address(0)])
+    expect((await request(app).get(link())).text).toContain('Subscribe again')
+
+    // The address they have now is remembered too, if staff move them once more.
+    await rename('again@test.example.com')
+    const third = await person(NEW)
+    expect(await reached([third.id, ids[1]])).toEqual([address(1)])
+  })
+
+  /** Left, lost their address, and somebody else then freed the old one. */
+  const leftWithNoHash = async () => {
+    await oneClick()
+    await rename(null)
+    const next = await person(address(0))
+    await request(app).post(`${link(next.id)}/subscribe`).expect(200)
+    expect(await preference()).toMatchObject({ bulkUnsubscribedAt: expect.any(Date), bulkUnsubscribedAddressHash: null })
+    await rename(NEW)
+    return next
+  }
+
+  withDb('stays stopped with no hash left, and unsubscribing again remembers the address', async () => {
+    const next = await leftWithNoHash()
+    const left = (await preference()).bulkUnsubscribedAt
+    expect(await reached([ids[0], next.id])).toEqual([address(0)])
+    await oneClick()
+    expect(await preference()).toMatchObject({ bulkUnsubscribedAt: left, bulkUnsubscribedAddressHash: hashOf(NEW) })
+  })
+
+  withDb('can subscribe again with no hash left', async () => {
+    const next = await leftWithNoHash()
+    await request(app).post(`${link()}/subscribe`).expect(200)
     expect(await preference()).toMatchObject({ bulkUnsubscribedAt: null, bulkUnsubscribedAddressHash: null })
-    expect(await reached([next.id])).toEqual([address(0)])
+    expect(await reached([ids[0], next.id])).toEqual([address(0), NEW])
   })
 })
