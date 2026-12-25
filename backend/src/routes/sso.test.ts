@@ -176,6 +176,33 @@ describe.skipIf(!process.env.DATABASE_URL)('where single sign-on leaves the brow
     expect((await failed(office)).headers['ratelimit-remaining']).toBe('4')
   })
 
+  it.each<[string, () => Promise<Response>]>([
+    ['cannot be reached', () => fetch('https://127.0.0.1:1')],
+    ['answers with an error page', async () => new Response('down', { status: 503 })],
+    ['answers with an error in JSON', async () => Response.json({ error: 'server_error' }, { status: 500 })],
+    ['takes too long', () => Promise.reject(new DOMException('slow', 'TimeoutError'))],
+  ])('does not count a provider that %s once the visitor is back', async (_name, answer) => {
+    set(HOSTED)
+    // The library itself, so that these are the errors it really gives.
+    const real = await vi.importActual<typeof client>('openid-client')
+    const provider = new real.Configuration(
+      { issuer: 'https://id.example.test', token_endpoint: 'https://id.example.test/token' },
+      'c',
+      's'
+    )
+    provider[real.customFetch] = answer
+    const office = newAddress()
+    for (let i = 0; i < 6; i++) {
+      vi.mocked(client.authorizationCodeGrant).mockImplementationOnce((_config, url, checks) =>
+        real.authorizationCodeGrant(provider, url, { ...checks, expectedNonce: 'nonce' })
+      )
+      const back = await callback(office)
+      expect(back.headers.location).toBe(`https://${CHURCH}/login?error=sso_unavailable`)
+    }
+    // Untouched: this failure is the first one counted.
+    expect((await failed(office)).headers['ratelimit-remaining']).toBe('4')
+  })
+
   it('does not count sign-ins that succeed, however many share an address', async () => {
     set(HOSTED)
     const office = newAddress()
