@@ -32,7 +32,16 @@ function set(env: Record<string, string>) {
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
 }
 
-const get = (path: string, host: string) => request(app).get(`/api/auth/sso/${path}`).set('Host', host)
+// Each request is another visitor unless it says otherwise, so the limit stays out of the way.
+app.set('trust proxy', 1)
+let visitors = 0
+const newAddress = () => `198.18.1.${++visitors}`
+
+const get = (path: string, host: string, from = newAddress()) =>
+  request(app).get(`/api/auth/sso/${path}`).set('Host', host).set('X-Forwarded-For', from)
+
+/** As a browser asks when a person opens the address. */
+const BROWSER = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
 
 const comesBackAs = (claims: object) =>
   vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce({ claims: () => claims } as never)
@@ -125,5 +134,64 @@ describe.skipIf(!process.env.DATABASE_URL)('where single sign-on leaves the brow
     // Self-hosted resolves the sole church, and other suites may have left more.
     const res = await get('callback', 'evil.example').set('Cookie', [])
     expect(res.headers.location).toBe(`${to}/login?error=sso_expired`)
+  })
+
+  const expired = (from: string) => get('callback', CHURCH, from).set('Accept', BROWSER)
+
+  it('stops an address after five failed callbacks, and says so on the sign-in page', async () => {
+    set(HOSTED)
+    const from = newAddress()
+    for (let i = 0; i < 5; i++) {
+      expect((await expired(from)).headers.location).toBe(`https://${CHURCH}/login?error=sso_expired`)
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const refused = await expired(from)
+      expect(refused.status).toBe(302)
+      expect(refused.headers.location).toBe(`https://${CHURCH}/login?error=sso_limited`)
+    }
+    const api = await get('start', CHURCH, from).set('Accept', 'application/json')
+    expect(api.status).toBe(429)
+    expect(api.body.error).toMatch(/too many/i)
+  })
+
+  it('does not count sign-ins that succeed, however many share an address', async () => {
+    set(HOSTED)
+    const office = newAddress()
+    for (let i = 0; i < 8; i++) {
+      expect((await get('start', CHURCH, office)).headers.location).toContain('id.example.test')
+      comesBackAs({ email, email_verified: true })
+      const back = await get('callback?code=c&state=state', CHURCH, office).set('Cookie', cookies)
+      expect(back.headers.location).toBe(`https://${CHURCH}/`)
+    }
+    // Untouched: this failure is the first one counted.
+    expect((await expired(office)).headers['ratelimit-remaining']).toBe('4')
+  })
+
+  describe('a person who opens the sign-in address of a church that is closed to them', () => {
+    const closed: Array<[string, string, string]> = [
+      ['does not exist', 'nobody-stewardchms.app.example.test', 'ACTIVE'],
+      ['has no subscription', CHURCH, 'REVOKED'],
+    ]
+
+    it.each(closed)('gets the sign-in page when it %s', async (_why, host, state) => {
+      set(HOSTED)
+      subscription(state)
+      for (const path of ['start', 'callback?code=c&state=state']) {
+        const res = await get(path, host).set('Accept', BROWSER)
+        expect(res.status).toBe(302)
+        // Relative: only this host, whatever it is.
+        expect(res.headers.location).toBe('/login?error=sso_closed')
+        expect(res.headers['set-cookie']).toBeUndefined()
+      }
+    })
+
+    it.each(closed)('is answered as before elsewhere when it %s', async (_why, host, state) => {
+      set(HOSTED)
+      subscription(state)
+      const res = await request(app).get('/api/members').set('Host', host).set('Accept', BROWSER)
+      expect(res.status).toBe(state === 'REVOKED' ? 402 : 404)
+      expect(res.body.error).toBeTruthy()
+    })
   })
 })

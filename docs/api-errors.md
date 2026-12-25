@@ -376,6 +376,8 @@ These rate limiters from `backend/src/middleware/rateLimiter.ts` are in use:
 | `apiRateLimiter` | All `/api/*` routes except the Stripe webhook | 1 min | 100 | Yes |
 | `passwordResetRateLimiter` | `POST /api/auth/forgot-password`, per address | 1 hour | 10 | Yes |
 
+For `ssoRateLimiter` every return to the sign-in page with an error counts as a failure, though it is a redirect. A browser over the limit is sent to the sign-in page, which says so; other callers get the `429` JSON. In the same way, a browser opening `/api/auth/sso/*` for a church that is unknown (`404`) or has no access (`402`) is sent to the sign-in page.
+
 The reset limit is counted per address, so everyone on one network, such as a church's Wi-Fi, shares it.
 
 `express-rate-limit` sets `standardHeaders: true` and `legacyHeaders: false`, so responses include these (the account limit sends none):
