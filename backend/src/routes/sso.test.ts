@@ -52,7 +52,13 @@ describe.skipIf(!process.env.DATABASE_URL)('where single sign-on leaves the brow
     vi.unstubAllEnvs()
   })
 
-  // First: the provider's details are kept once they have been fetched.
+  // First, both: the provider's details are kept once they have been fetched.
+  it('does not ask the provider for a callback it refuses, since nobody would catch the failure', async () => {
+    set(HOSTED)
+    await get('callback', CHURCH)
+    expect(client.discovery).not.toHaveBeenCalled()
+  })
+
   it('returns to the church when the provider cannot be reached', async () => {
     set(HOSTED)
     vi.mocked(client.discovery).mockRejectedValueOnce(new Error('down'))

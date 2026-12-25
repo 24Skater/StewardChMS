@@ -67,10 +67,7 @@ const HANDOFF_COOKIE_OPTIONS = {
  */
 let discovered: Promise<client.Configuration> | null = null
 
-function providerConfiguration(): Promise<client.Configuration> | null {
-  const sso = ssoConfig()
-  if (!sso) return null
-
+function providerConfiguration(sso: NonNullable<ReturnType<typeof ssoConfig>>): Promise<client.Configuration> {
   if (!discovered) {
     discovered = client
       .discovery(new URL(sso.issuer), sso.clientId, sso.clientSecret)
@@ -114,8 +111,8 @@ function clearHandoffCookies(res: Response): void {
 // GET /api/auth/sso/start
 // ============================================
 router.get('/start', ssoRateLimiter, async (req: Request, res: Response) => {
-  const configuration = providerConfiguration()
-  if (!configuration) {
+  const sso = ssoConfig()
+  if (!sso) {
     // 404 rather than 501: with no identity provider configured, this route
     // does not exist on this deployment, and saying so plainly is honest to a
     // church running Congregation on its own server.
@@ -129,7 +126,7 @@ router.get('/start', ssoRateLimiter, async (req: Request, res: Response) => {
   }
 
   try {
-    const config = await configuration
+    const config = await providerConfiguration(sso)
     const codeVerifier = client.randomPKCECodeVerifier()
     const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier)
     const state = client.randomState()
@@ -159,8 +156,8 @@ router.get('/start', ssoRateLimiter, async (req: Request, res: Response) => {
 // GET /api/auth/sso/callback
 // ============================================
 router.get('/callback', ssoRateLimiter, async (req: Request, res: Response) => {
-  const configuration = providerConfiguration()
-  if (!configuration) {
+  const sso = ssoConfig()
+  if (!sso) {
     res.status(404).json({ error: 'Single sign-on is not configured' })
     return
   }
@@ -184,7 +181,9 @@ router.get('/callback', ssoRateLimiter, async (req: Request, res: Response) => {
   }
 
   try {
-    const config = await configuration
+    // Asked for only here: started earlier, its failure is caught by nobody on an
+    // early return, and stops the server.
+    const config = await providerConfiguration(sso)
     const tokens = await client.authorizationCodeGrant(
       config,
       new URL(req.originalUrl, selfOrigin(req)),
