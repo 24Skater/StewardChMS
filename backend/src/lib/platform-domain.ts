@@ -60,22 +60,38 @@ export function appBaseUrl(slug: string): string {
   return (process.env.CORS_ORIGIN || 'http://localhost').split(',')[0].trim().replace(/\/+$/, '')
 }
 
-/**
- * The address people open the app at, for a link that must work from their own
- * device: the church's host on the platform, otherwise the first CORS_ORIGIN.
- * Null when that is unset or only means "this machine".
- */
-export function publicAddress(slug: string): string | null {
-  const own = tenantUrl(slug)
-  if (own) return own
+/** Means only "this machine", so a link to it works for nobody else. */
+const LOCAL_HOST = /^(localhost|127(\.\d+){3}|\[::1\]|0\.0\.0\.0)$|\.localhost$/
+
+/** Reachable from the church's own network at most: a bare or .local name, or a private address. */
+const PRIVATE_HOST =
+  /^[^.[]+$|\.local$|^localhost\.$|^(10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.[\d.]+$|^\[(f[cd]|fe80)/
+
+function linkableOrigin(entry: string): string | null {
+  if (entry.includes('*')) return null
   try {
-    const url = new URL((process.env.CORS_ORIGIN ?? '').split(',')[0].trim())
-    const local = /^(localhost|127(\.\d+){3}|\[::1\]|0\.0\.0\.0)$|\.localhost$/.test(url.hostname)
-    return (url.protocol === 'http:' || url.protocol === 'https:') && !local ? url.origin : null
+    const url = new URL(entry.trim())
+    const web = url.protocol === 'http:' || url.protocol === 'https:'
+    return web && !LOCAL_HOST.test(url.hostname) ? url.origin : null
   } catch {
     return null
   }
 }
+
+/**
+ * The address people open the app at, for a link that must work from their own
+ * device: the church's host on the platform, otherwise the first CORS_ORIGIN
+ * that can be linked to. Null when there is none.
+ */
+export function publicAddress(slug: string): string | null {
+  const own = tenantUrl(slug)
+  if (own) return own
+  const entries = (process.env.CORS_ORIGIN ?? '').split(',')
+  return entries.map(linkableOrigin).find((origin) => origin !== null) ?? null
+}
+
+/** A link is still made for these: a church may run this for its own network. */
+export const isPrivateAddress = (origin: string) => PRIVATE_HOST.test(new URL(origin).hostname)
 
 /**
  * The organization slug in a Host header, or null.

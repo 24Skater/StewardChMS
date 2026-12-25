@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express'
 import { z } from 'zod'
 import prisma from '../lib/prisma.js'
+import { unsubscribedAddresses } from '../lib/email-reach.js'
 import { requireOrgId } from '../lib/org-context.js'
 import { requireAuth, requirePermission } from '../middleware/auth.js'
 import { createAuditLog } from '../lib/audit.js'
@@ -26,10 +27,14 @@ const updateOptInSchema = z.object({
 async function preferencesOf(memberId: string) {
   const preferences = await prisma.optInPreference.findMany({ where: { memberId } })
   const of = (channel: MessageChannel) => preferences.find((p) => p.channel === channel)
+  const unsubscribedAt = of('email')?.bulkUnsubscribedAt ?? null
+  const member = await prisma.member.findUnique({ where: { id: memberId }, select: { email: true } })
   return {
     email: of('email')?.isOptedIn ?? true,
     sms: of('sms')?.isOptedIn ?? true,
-    unsubscribedAt: of('email')?.bulkUnsubscribedAt ?? null,
+    unsubscribedAt,
+    // Another record with this address did, which stops this one too.
+    addressUnsubscribed: !unsubscribedAt && (await unsubscribedAddresses())(member?.email),
   }
 }
 

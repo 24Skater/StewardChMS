@@ -6,6 +6,13 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import prisma from '../lib/prisma.js'
 import { runInOrg } from '../lib/org-context.js'
+import {
+  emailReach,
+  isSameAddress,
+  unsubscribedAddresses,
+  unsubscribedAt,
+  unsubscribedRecords,
+} from '../lib/email-reach.js'
 import { createAuditLog } from '../lib/audit.js'
 import { readUnsubscribeToken } from '../lib/unsubscribe.js'
 import { unsubscribeRateLimiter } from '../middleware/rateLimiter.js'
@@ -13,7 +20,7 @@ import { unsubscribeRateLimiter } from '../middleware/rateLimiter.js'
 const router = Router()
 
 /** `ask` offers to unsubscribe; the others say what has happened. */
-type View = 'ask' | 'unsubscribed' | 'resubscribed'
+type View = 'ask' | 'unsubscribed' | 'resubscribed' | 'email-off'
 
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -48,10 +55,11 @@ function show(view: View, church: string, path: string) {
     return `<p role="status">You are unsubscribed from church-wide emails from ${name}. ${DATES}</p>
 ${button(`${path}/subscribe`, 'Subscribe again')}`
   }
-  const lead =
-    view === 'ask'
-      ? `<p>Stop church-wide emails from ${name}? ${DATES}</p>`
-      : `<p role="status">You are subscribed to church-wide emails from ${name} again.</p>`
+  const lead = {
+    ask: `<p>Stop church-wide emails from ${name}? ${DATES}</p>`,
+    resubscribed: `<p role="status">You are subscribed to church-wide emails from ${name} again.</p>`,
+    'email-off': `<p role="status">You are no longer unsubscribed, but your church has turned email off for you, so nothing from ${name} will arrive. Ask the church office to turn it on.</p>`,
+  }[view]
   return `${lead}\n${button(path, 'Unsubscribe')}`
 }
 
@@ -60,20 +68,38 @@ async function churchName(): Promise<string> {
   return String(saved?.value || '') || 'your church'
 }
 
+/** The records one person's choice covers: their own, and any other that has their address. */
+async function recordsSharing(memberId: string, email: string | null): Promise<string[]> {
+  const others = (await unsubscribedRecords()).filter((r) => isSameAddress(r.member.email, email))
+  return [memberId, ...others.map((r) => r.memberId)]
+}
+
 /** Records the choice. Someone no longer on file is left alone, and told nothing different. */
-async function choose(orgId: string, memberId: string, unsubscribe: boolean) {
-  const member = await prisma.member.findUnique({ where: { id: memberId }, select: { id: true } })
-  if (!member) return
-  const preference = { memberId, channel: 'email' as const }
-  await prisma.optInPreference.createMany({ data: [{ ...preference, orgId }], skipDuplicates: true })
+async function choose(orgId: string, memberId: string, unsubscribe: boolean): Promise<View> {
+  const done: View = unsubscribe ? 'unsubscribed' : 'resubscribed'
+  const member = await prisma.member.findUnique({ where: { id: memberId }, select: { id: true, ...emailReach } })
+  if (!member) return done
+  const email = { channel: 'email' as const }
+  if (unsubscribe) await prisma.optInPreference.createMany({ data: [{ ...email, orgId, memberId }], skipDuplicates: true })
+  const records = unsubscribe ? [memberId] : await recordsSharing(memberId, member.email)
   // Only a change is written, so the first date stands and it is logged once.
   const { count } = await prisma.optInPreference.updateMany({
-    where: { ...preference, bulkUnsubscribedAt: unsubscribe ? null : { not: null } },
+    where: { ...email, memberId: { in: records }, bulkUnsubscribedAt: unsubscribe ? null : { not: null } },
     data: { bulkUnsubscribedAt: unsubscribe ? new Date() : null },
   })
-  if (count === 0) return
-  const action = unsubscribe ? 'BULK_UNSUBSCRIBED' : 'BULK_RESUBSCRIBED'
-  await createAuditLog({ action, entityType: 'Member', entityId: memberId })
+  if (count > 0) {
+    const action = unsubscribe ? 'BULK_UNSUBSCRIBED' : 'BULK_RESUBSCRIBED'
+    await createAuditLog({ action, entityType: 'Member', entityId: memberId })
+  }
+  return !unsubscribe && member.optInPreferences[0]?.isOptedIn === false ? 'email-off' : done
+}
+
+/** What opening the link shows. */
+async function current(memberId: string): Promise<View> {
+  const member = await prisma.member.findUnique({ where: { id: memberId }, select: emailReach })
+  if (!member) return 'ask'
+  const stopped = unsubscribedAt(member) || (await unsubscribedAddresses())(member.email)
+  return stopped ? 'unsubscribed' : 'ask'
 }
 
 /** `unsubscribe` is what a POST asks for; a GET leaves it out and writes nothing. */
@@ -86,16 +112,8 @@ const handle = (unsubscribe?: boolean) => async (req: Request, res: Response) =>
     }
     // Unsubscribing is the reader's right whatever the church's subscription says.
     await runInOrg({ orgId: link.orgId, slug: '', readOnly: false }, async () => {
-      let view: View = 'ask'
-      if (unsubscribe === undefined) {
-        const saved = await prisma.optInPreference.findFirst({
-          where: { memberId: link.memberId, channel: 'email', bulkUnsubscribedAt: { not: null } },
-        })
-        if (saved) view = 'unsubscribed'
-      } else {
-        await choose(link.orgId, link.memberId, unsubscribe)
-        view = unsubscribe ? 'unsubscribed' : 'resubscribed'
-      }
+      const view =
+        unsubscribe === undefined ? await current(link.memberId) : await choose(link.orgId, link.memberId, unsubscribe)
       res.send(page(show(view, await churchName(), `${req.baseUrl}/${req.params.token}`)))
     })
   } catch (error) {

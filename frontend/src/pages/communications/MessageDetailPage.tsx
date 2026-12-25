@@ -108,6 +108,14 @@ export default function MessageDetailPage() {
         </div>
       </div>
 
+      {Boolean(message.unsubscribedLeftOut) && (
+        <p className="mb-6 text-sm text-[var(--st-fg)]">
+          {message.unsubscribedLeftOut === 1
+            ? '1 chosen person was left out because they unsubscribed.'
+            : `${message.unsubscribedLeftOut} chosen people were left out because they unsubscribed.`}
+        </p>
+      )}
+
       {/* Delivery Stats */}
       {stats && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
@@ -196,6 +204,9 @@ export default function MessageDetailPage() {
                         <p className="text-xs text-[var(--st-muted)]">
                           Unsubscribed from church-wide email, {new Date(recipient.unsubscribedAt).toLocaleDateString()}
                         </p>
+                      )}
+                      {!recipient.unsubscribedAt && recipient.addressUnsubscribed && (
+                        <p className="text-xs text-[var(--st-muted)]">Address unsubscribed from church-wide email</p>
                       )}
                     </TableCell>
                     <TableCell className="text-[var(--st-muted)]">

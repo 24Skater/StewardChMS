@@ -29,6 +29,7 @@ All endpoints require a valid JWT session cookie (`steward_session`).
 | GET | `/api/messages/:id/recipients` | `communications.view` | List recipients with delivery status |
 | GET | `/api/messages/:id/stats` | `communications.view` | Delivery stats (pending/sent/failed counts) |
 | POST | `/api/messages/:id/resend` | `communications.send` | Send again to those marked failed |
+| GET | `/api/messages/sending-status` | `communications.send` | `{ unsubscribeLink }`: whether messages will have one |
 
 **POST /api/messages request body:**
 
@@ -203,7 +204,8 @@ Every church-wide email (a message from Communications, including Send again) en
 `/public/unsubscribe/<token>`. Schedule notices and reminders have no link and still go to someone who unsubscribed.
 
 - The token names the church and the member, signed with a key derived from `JWT_SECRET`. It holds no address and
-  does not expire. Changing `JWT_SECRET` stops every link already sent from working.
+  does not expire. Changing `JWT_SECRET` stops every link already sent from working, which also ends the way back
+  for those who unsubscribed: they stay unsubscribed, and there is no staff override.
 - Opening the link shows a page with a button and changes nothing, because mail scanners open links. The button
   unsubscribes without sign-in, also for a read-only or unpaid church. The same page offers **Subscribe again**.
   The page needs no JavaScript.
@@ -212,8 +214,16 @@ Every church-wide email (a message from Communications, including Send again) en
 - The choice is stored in `opt_in_preferences.bulk_unsubscribed_at`. Staff see it on the member and on messages
   they received, and cannot change it. Unsubscribed members are left out of new messages, and checked again as
   each one is sent.
+- The address counts too. Anyone, guests included, whose address equals that of a member who unsubscribed
+  (ignoring case and surrounding spaces) is skipped, and staff see why on their record. **Two people who share an
+  inbox:** one can stop church-wide email for both, and either can subscribe both again.
+- Not covered: if staff clear or change the address on the record that unsubscribed, the old address is no longer
+  known. The choice stays with that record, under its new address.
+- After a send, the message page says how many chosen people were left out because they unsubscribed.
 - The link starts with the church's own address on a hosted install, otherwise with `CORS_ORIGIN`. If that is
-  unset or is `localhost`, messages go out without a link, and the server log and Admin Settings > Email say so.
+  unset or is `localhost`, messages go out without a link, and the server log, Admin Settings > Email and the
+  Compose page say so. With a list, the first usable entry is used; an entry with `*` is never used. A private
+  address (no dot, `.local`, a private IP range) still gets a link, with a warning that it works only on that network.
 
 ---
 

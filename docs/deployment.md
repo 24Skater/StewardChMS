@@ -683,7 +683,7 @@ These rate limiters protect the API:
 | `accountLoginRateLimiter` | 24 hours | 500 failures per account, from all addresses | `POST /api/auth/login` |
 | `ssoRateLimiter` | 15 min | 5 failures per address | `GET /api/auth/sso/start` and `/callback` |
 | `apiRateLimiter` | 1 min | 100 requests | All `/api/*` routes (global) |
-| `unsubscribeRateLimiter` | 1 min | 60 requests per address | `/public/unsubscribe/*` |
+| `unsubscribeRateLimiter` | 1 min | 600 requests per address | `/public/unsubscribe/*` |
 | `passwordResetRateLimiter` | 1 hour | 10 requests per address | `POST /api/auth/forgot-password` |
 
 Rate limit headers follow the standard `RateLimit-*` format. The Stripe webhook (`POST /api/online-giving/webhook`) is not subject to the general limit.

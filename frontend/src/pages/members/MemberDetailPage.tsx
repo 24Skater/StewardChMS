@@ -116,7 +116,15 @@ function MemberDetailPage() {
               {optIn?.unsubscribedAt && (
                 <p className="mt-1 text-sm text-[var(--st-fg)]">
                   Unsubscribed from church-wide email on {new Date(optIn.unsubscribedAt).toLocaleDateString()}. Schedule
-                  notices still go, and only they can subscribe again, from the link in an earlier email.
+                  notices still go. Only they can subscribe again, from the link in an earlier email. Links sent before a
+                  change of the server&apos;s JWT_SECRET no longer work.
+                </p>
+              )}
+              {optIn?.addressUnsubscribed && (
+                <p className="mt-1 text-sm text-[var(--st-fg)]">
+                  This address has unsubscribed from church-wide email on another record, so church-wide messages skip
+                  this person too. Schedule notices still go. Whoever reads that inbox can subscribe again from the link
+                  in an earlier email.
                 </p>
               )}
               {optInMutation.error && (

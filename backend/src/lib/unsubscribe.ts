@@ -6,7 +6,7 @@
 import crypto from 'node:crypto'
 import { JWT_SECRET } from './auth.js'
 import { currentOrg } from './org-context.js'
-import { publicAddress } from './platform-domain.js'
+import { isPrivateAddress, publicAddress } from './platform-domain.js'
 
 // A key of its own, so that nothing signed for another purpose passes for a link.
 const sign = (value: string): Buffer => {
@@ -35,9 +35,17 @@ export function unsubscribeUrl(memberId: string): string | null {
   return base ? `${base}/public/unsubscribe/${unsubscribeToken(org.orgId, memberId)}` : null
 }
 
-/** For the administrator, when church-wide email goes out without a link. */
+/** What is wrong with the links for this address, or null. */
+export function addressProblem(base: string | null): string | null {
+  if (!base) {
+    return 'Messages go out with no unsubscribe link, because this server does not know the address people open it at. Whoever runs it can set CORS_ORIGIN to that address and restart.'
+  }
+  if (!isPrivateAddress(base)) return null
+  return `Unsubscribe links in messages start with ${base}, which works only on your own network. If people read email elsewhere, ask whoever runs the server to set CORS_ORIGIN to the public address.`
+}
+
+/** For the administrator. */
 export function unsubscribeProblem(): string | null {
   const org = currentOrg()
-  if (!org || publicAddress(org.slug)) return null
-  return 'Messages go out with no unsubscribe link, because this server does not know the address people open it at. Whoever runs it can set CORS_ORIGIN to that address and restart.'
+  return org ? addressProblem(publicAddress(org.slug)) : null
 }

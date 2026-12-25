@@ -2,6 +2,7 @@
 import prisma from './prisma.js'
 import { withMailRun, type Mail, type Send } from './mail.js'
 import { unsubscribeUrl } from './unsubscribe.js'
+import { unsubscribedAddresses } from './email-reach.js'
 import { isUnknownResult, SENDING } from './pending-mail.js'
 
 interface StoredMessage {
@@ -40,6 +41,8 @@ function withUnsubscribe(memberId: string, text: string) {
   }
 }
 
+const ADDRESS_UNSUBSCRIBED = 'This address has unsubscribed from church-wide emails'
+
 /** The address and text for one recipient, or why they get nothing. */
 async function prepare(recipient: Recipient, body: string): Promise<Omit<Mail, 'subject'> | { error: string }> {
   const { member } = recipient
@@ -51,10 +54,13 @@ async function prepare(recipient: Recipient, body: string): Promise<Omit<Mail, '
     if (optIn && !optIn.isOptedIn) return { error: 'Member opted out of this channel' }
     // Read now, not when the message was written: they may have just unsubscribed.
     if (optIn?.bulkUnsubscribedAt) return { error: 'Unsubscribed from church-wide emails' }
+    // shortcut: reads every unsubscribed record for each send; store the addresses if a church has thousands.
+    if ((await unsubscribedAddresses())(member.email)) return { error: ADDRESS_UNSUBSCRIBED }
     if (member.email) return { to: member.email, ...withUnsubscribe(member.id, substituteVariables(body, member)) }
   } else {
     const guest = recipient.guestContact as { name?: string; email?: string } | null
     if (guest?.email) {
+      if ((await unsubscribedAddresses())(guest.email)) return { error: ADDRESS_UNSUBSCRIBED }
       return { to: guest.email, text: guest.name ? body.replace(/\{\{firstName\}\}/gi, guest.name) : body }
     }
   }

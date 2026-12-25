@@ -1,6 +1,7 @@
 /** The unsubscribe link in church-wide email, and what it does. The mail transport is faked. */
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import request from 'supertest'
+import crypto from 'node:crypto'
 import { PrismaClient } from '@prisma/client'
 
 const sendMail = vi.fn()
@@ -11,6 +12,7 @@ const { signToken } = await import('../lib/auth.js')
 const { deliverMessage } = await import('../lib/message-delivery.js')
 const { emailServingNotice } = await import('../lib/schedule-mail.js')
 const { publicAddress } = await import('../lib/platform-domain.js')
+const { JWT_SECRET } = await import('../lib/auth.js')
 const { runInOrg } = await import('../lib/org-context.js')
 const { resetPlatformClient } = await import('../lib/platform/entitlements.js')
 const { unsubscribeToken } = await import('../lib/unsubscribe.js')
@@ -86,6 +88,7 @@ beforeAll(async () => {
 afterAll(async () => {
   if (!process.env.DATABASE_URL) return
   await prisma.member.deleteMany({ where: { lastName: 'Test', firstName: { startsWith: 'Leave' } } })
+  await prisma.member.deleteMany({ where: { lastName: 'Same' } })
   await prisma.auditLog.deleteMany({ where: { OR: [{ actorUserId: USER.id }, { entityId: { in: ids } }] } })
   await prisma.membership.deleteMany({ where: { userId: USER.id } })
   await prisma.user.delete({ where: { id: USER.id } })
@@ -109,6 +112,7 @@ afterEach(async () => {
   if (!process.env.DATABASE_URL) return
   await prisma.message.deleteMany({ where: { createdByUserId: USER.id } })
   await prisma.optInPreference.deleteMany({ where: { memberId: { in: ids } } })
+  await prisma.member.deleteMany({ where: { lastName: 'Same' } })
   await prisma.auditLog.deleteMany({ where: { entityId: { in: ids } } })
 })
 
@@ -145,6 +149,31 @@ describe('the link in a church-wide email', () => {
     }
   )
 
+  withDb.each(['http://chms', 'http://chms.local', 'http://192.168.1.20', 'http://10.0.0.5', 'http://172.20.0.2', 'http://localhost.'])(
+    'is kept for %s, with a warning that it only works on that network',
+    async (origin) => {
+      process.env.CORS_ORIGIN = origin
+      expect(publicAddress('grace')).toBe(origin)
+      const res = await request(app).get('/api/settings/email/status').set(staff)
+      expect(res.body.unsubscribeProblem).toContain('own network')
+    }
+  )
+
+  it('takes the first entry of CORS_ORIGIN that can be used', () => {
+    process.env.CORS_ORIGIN = 'http://localhost, https://*.example.org, ,https://church.example.org,https://other.example.org'
+    expect(publicAddress('grace')).toBe('https://church.example.org')
+    process.env.CORS_ORIGIN = 'https://*.example.org'
+    expect(publicAddress('grace')).toBeNull()
+  })
+
+  withDb('lets whoever may only send learn that there will be no link', async () => {
+    const sender = signToken({ userId: USER.id, email: USER.email, orgId, roles: [], permissions: ['communications.send'] })
+    const status = () => request(app).get('/api/messages/sending-status').set({ Authorization: `Bearer ${sender.accessToken}` })
+    expect((await status()).body).toEqual({ unsubscribeLink: true })
+    process.env.CORS_ORIGIN = 'http://localhost'
+    expect((await status()).body).toEqual({ unsubscribeLink: false })
+  })
+
   withDb('raises no warning when there is an address', async () => {
     const res = await request(app).get('/api/settings/email/status').set(staff)
     expect(res.body.unsubscribeProblem).toBeNull()
@@ -172,7 +201,7 @@ describe('opening the link', () => {
     expect(res.text).not.toContain('leave0')
     expect(res.headers['cache-control']).toBe('no-store')
     expect(res.headers['content-security-policy']).not.toContain('upgrade-insecure-requests')
-    expect(res.headers['ratelimit-limit']).toBe('60')
+    expect(res.headers['ratelimit-limit']).toBe('600')
     expect(await unsubscribedAt()).toBeNull()
   })
 
@@ -207,6 +236,14 @@ describe('opening the link', () => {
     expect(mails()).toHaveLength(1)
   })
 
+  withDb('says so when the church has turned email off for them', async () => {
+    await oneClick()
+    await request(app).put(`/api/members/${ids[0]}/opt-in`).set(staff).send({ email: false })
+    const res = await request(app).post(`${link()}/subscribe`)
+    expect(res.text).toContain('your church has turned email off for you')
+    expect(res.text).not.toContain('You are subscribed')
+  })
+
   withDb('works for a read-only church, and for one with no access', async () => {
     for (const state of ['READ_ONLY', 'REVOKED']) {
       resetPlatformClient({ getState: async () => state } as never)
@@ -222,6 +259,11 @@ describe('opening the link', () => {
     ['another member’s name on it', () => `/public/unsubscribe/${orgId}.${ids[1]}.${link().split('.').pop()}`],
     ['part of it missing', () => `/public/unsubscribe/${orgId}.${ids[0]}`],
     ['nonsense', () => '/public/unsubscribe/nonsense'],
+    ['the server’s own secret as its signature', () => {
+      const named = `${orgId}.${ids[0]}`
+      return `/public/unsubscribe/${named}.${crypto.createHmac('sha256', JWT_SECRET).update(named).digest('base64url')}`
+    }],
+    ['a sign-in token in its place', () => `/public/unsubscribe/${staff.Authorization.slice('Bearer '.length)}`],
   ])('refuses a link with %s', async (_name, path) => {
     for (const res of [await request(app).get(path()), await oneClick(path())]) {
       expect(res.status).toBe(404)
@@ -285,7 +327,12 @@ describe('someone who has unsubscribed', () => {
     const id = await delivered([ids[0]])
     await oneClick()
     const preferences = await request(app).get(`/api/members/${ids[0]}/opt-in`).set(staff)
-    expect(preferences.body).toEqual({ email: true, sms: true, unsubscribedAt: (await unsubscribedAt())!.toISOString() })
+    expect(preferences.body).toEqual({
+      email: true,
+      sms: true,
+      unsubscribedAt: (await unsubscribedAt())!.toISOString(),
+      addressUnsubscribed: false,
+    })
     const recipients = await request(app).get(`/api/messages/${id}/recipients`).set(staff)
     expect(recipients.body.recipients[0].unsubscribedAt).toBe(preferences.body.unsubscribedAt)
     expect(recipients.body.recipients[0].member.optInPreferences).toBeUndefined()
@@ -304,5 +351,64 @@ describe('someone who has unsubscribed', () => {
       .send({ data: [{ first_name: 'Leave0', last_name: 'Test', email: address(0) }] })
     expect(imported.body.success).toBe(0)
     expect(await unsubscribedAt()).toEqual(first)
+  })
+})
+
+describe('an address that has unsubscribed', () => {
+  /** A second record for the first member’s inbox, spelt differently. */
+  const second = (email = `  ${address(0).toUpperCase()} `) =>
+    prisma.member.create({ data: { orgId, firstName: 'Other', lastName: 'Same', email } })
+  const optIn = async (id: string) => (await request(app).get(`/api/members/${id}/opt-in`).set(staff)).body
+
+  withDb('is left out on every record that has it, and staff see why', async () => {
+    const other = await second()
+    await oneClick()
+    const res = await send([ids[0], ids[1], other.id])
+    expect(res.status).toBe(201)
+    expect(res.body.unsubscribedLeftOut).toBe(2)
+    await settled(res.body.id)
+    expect(mails().map((m) => m.to)).toEqual([address(1)])
+    expect((await request(app).get(`/api/messages/${res.body.id}`).set(staff)).body.unsubscribedLeftOut).toBe(2)
+    expect(await optIn(other.id)).toMatchObject({ unsubscribedAt: null, addressUnsubscribed: true })
+    expect(await optIn(ids[1])).toMatchObject({ addressUnsubscribed: false })
+    expect((await request(app).get(link(other.id))).text).toContain('Subscribe again')
+  })
+
+  withDb('is not sent what was waiting for another record or a guest, nor offered it again', async () => {
+    const other = await second()
+    await oneClick()
+    const message = await prisma.message.create({
+      data: {
+        orgId,
+        channel: 'email',
+        body: 'Hi',
+        createdByUserId: USER.id,
+        recipients: {
+          create: [
+            { orgId, memberId: other.id, deliveryStatus: 'pending' },
+            { orgId, guestContact: { email: address(0).toUpperCase() }, deliveryStatus: 'pending' },
+          ],
+        },
+      },
+    })
+    await runInOrg({ orgId, slug: 'test' }, () => deliverMessage(message))
+    expect(sendMail).not.toHaveBeenCalled()
+    for (const row of await settled(message.id)) {
+      expect(row.errorMessage).toBe('This address has unsubscribed from church-wide emails')
+    }
+    const stats = await request(app).get(`/api/messages/${message.id}/stats`).set(staff)
+    expect(stats.body).toMatchObject({ failed: 2, cannotEmail: 2 })
+    expect((await request(app).post(`/api/messages/${message.id}/resend`).set(staff)).status).toBe(409)
+    const rows = await request(app).get(`/api/messages/${message.id}/recipients`).set(staff)
+    expect(rows.body.recipients.find((r: { memberId: string }) => r.memberId === other.id).addressUnsubscribed).toBe(true)
+  })
+
+  withDb('is subscribed again on every record by one of them', async () => {
+    const other = await second()
+    await oneClick()
+    await oneClick(link(other.id))
+    await request(app).post(`${link(other.id)}/subscribe`).expect(200)
+    expect(await unsubscribedAt(ids[0])).toBeNull()
+    expect(await unsubscribedAt(other.id)).toBeNull()
   })
 })

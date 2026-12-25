@@ -6,6 +6,7 @@ import MemberDetailPage from './MemberDetailPage'
 let permissions = ['members.read', 'members.write']
 const save = vi.fn()
 let unsubscribedAt: string | null = null
+let addressUnsubscribed = false
 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { permissions } }) }))
 vi.mock('@/hooks/useMembers', () => ({
@@ -17,7 +18,7 @@ vi.mock('@/hooks/useMembers', () => ({
   useDeleteMember: () => ({ mutateAsync: vi.fn() }),
 }))
 vi.mock('@/hooks/useCommunications', () => ({
-  useMemberOptIn: () => ({ data: { email: true, sms: true, unsubscribedAt } }),
+  useMemberOptIn: () => ({ data: { email: true, sms: true, unsubscribedAt, addressUnsubscribed } }),
   useUpdateMemberOptIn: () => ({ mutate: save, isPending: false, error: null }),
 }))
 
@@ -40,9 +41,16 @@ describe('MemberDetailPage email switch', () => {
   it('says when this person unsubscribed themselves, and offers no way to undo it', () => {
     unsubscribedAt = '2027-01-03T12:00:00.000Z'
     show()
-    expect(screen.getByText(/Unsubscribed from church-wide email on/)).toHaveTextContent(/only they can subscribe again/)
+    expect(screen.getByText(/Unsubscribed from church-wide email on/)).toHaveTextContent(/only they can subscribe again/i)
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
     unsubscribedAt = null
+  })
+
+  it('says when this address unsubscribed through another record', () => {
+    addressUnsubscribed = true
+    show()
+    expect(screen.getByText(/This address has unsubscribed/)).toBeInTheDocument()
+    addressUnsubscribed = false
   })
 
   it('cannot be changed without permission to edit members', () => {

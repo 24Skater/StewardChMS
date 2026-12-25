@@ -10,7 +10,7 @@
 import nodemailer from 'nodemailer'
 import prisma from './prisma.js'
 import { currentOrg } from './org-context.js'
-import { publicAddress, rootDomain } from './platform-domain.js'
+import { isPrivateAddress, publicAddress, rootDomain } from './platform-domain.js'
 
 export const EMAIL_NOT_SET_UP =
   'Email is not set up, so nothing was sent. An administrator can set it up in Admin Settings, under Email.'
@@ -139,7 +139,9 @@ export function warnIncompleteEmail(): void {
   const problem = emailProblem()
   if (problem) console.warn(`[email] ${problem}`)
   // A church's own host is always known on the platform, so this is a self-hosted setting.
-  if (!publicAddress('')) console.warn('[email] CORS_ORIGIN is not a public address, so messages have no unsubscribe link.')
+  const address = publicAddress('')
+  if (!address) console.warn('[email] CORS_ORIGIN is not a public address, so messages have no unsubscribe link.')
+  else if (isPrivateAddress(address)) console.warn('[email] CORS_ORIGIN is a private address, so unsubscribe links work only on your own network.')
 }
 
 export async function emailSource(): Promise<'environment' | 'settings' | 'none'> {

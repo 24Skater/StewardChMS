@@ -7,7 +7,8 @@ import { EMAIL_NOT_SET_UP, SMS_UNAVAILABLE, canSendEmail } from '../lib/mail.js'
 import { deliverMessage } from '../lib/message-delivery.js'
 import { isUnknownResult } from '../lib/pending-mail.js'
 import { createAuditLog } from '../lib/audit.js'
-import { canBeEmailed, emailReach, unsubscribedAt } from '../lib/email-reach.js'
+import { canBeEmailed, emailReach, unsubscribedAddresses, unsubscribedAt } from '../lib/email-reach.js'
+import { publicAddress } from '../lib/platform-domain.js'
 
 // Transaction client type for Prisma $transaction callbacks
 type TransactionClient = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">
@@ -126,12 +127,15 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
     })
 
     // Filter members based on contact info availability
-    const validMembers = members.filter((m) => m.email && !unsubscribedAt(m))
+    const stopped = await unsubscribedAddresses()
+    const wanted = members.filter((m) => !unsubscribedAt(m) && !stopped(m.email))
+    const unsubscribedLeftOut = members.length - wanted.length
+    const validMembers = wanted.filter((m) => m.email)
 
     if (validMembers.length === 0) {
       res.status(400).json({
         error: 'No recipients',
-        message: members.some(unsubscribedAt)
+        message: unsubscribedLeftOut
           ? 'Nobody chosen can be sent this: they have unsubscribed from church-wide emails, or have no email address.'
           : `No members found with ${channel} contact information`,
       })
@@ -173,6 +177,7 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
         channel,
         recipientCount: validMembers.length,
         targetType: target.type,
+        unsubscribedLeftOut,
       },
     })
 
@@ -190,7 +195,7 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
       },
     })
 
-    res.status(201).json(formatMessageResponse(messageWithCount!))
+    res.status(201).json({ ...formatMessageResponse(messageWithCount!), unsubscribedLeftOut })
   } catch (error) {
     console.error('Create message error:', error)
     res.status(500).json({ error: 'Internal server error' })
@@ -203,15 +208,20 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
 
 const resendSchema = z.object({ includeUnknown: z.boolean().optional() })
 
+type Guest = { email?: string } | null
+
 /** Those a message did not reach, leaving out whoever cannot be emailed as things stand now. */
 async function sortFailed(messageId: string) {
   const failed = await prisma.messageRecipient.findMany({
     where: { messageId, deliveryStatus: 'failed' },
     select: { id: true, errorMessage: true, guestContact: true, member: { select: emailReach } },
   })
-  const reachable = failed.filter((r) =>
-    r.member ? canBeEmailed(r.member) && !unsubscribedAt(r.member) : Boolean((r.guestContact as { email?: string } | null)?.email)
-  )
+  const stopped = await unsubscribedAddresses()
+  const reachable = failed.filter((r) => {
+    const email = r.member ? r.member.email : (r.guestContact as Guest)?.email
+    if (stopped(email)) return false
+    return r.member ? canBeEmailed(r.member) && !unsubscribedAt(r.member) : Boolean(email)
+  })
   return {
     reachable,
     unknown: reachable.filter((r) => isUnknownResult(r.errorMessage)).length,
@@ -286,6 +296,14 @@ router.post('/:id/resend', requireAuth, requirePermission('communications.send')
 })
 
 // ============================================
+// GET /api/messages/sending-status - What a sender should know first
+// ============================================
+
+router.get('/sending-status', requireAuth, requirePermission('communications.send'), (req: Request, res: Response) => {
+  res.json({ unsubscribeLink: publicAddress(req.org!.slug) !== null })
+})
+
+// ============================================
 // GET /api/messages - List messages
 // ============================================
 
@@ -353,7 +371,13 @@ router.get('/:id', requireAuth, requirePermission('communications.view'), async 
       return
     }
 
-    res.json(formatMessageResponse(message))
+    // Those left out have no row of their own, so the count is read from the log of the send.
+    const queued = await prisma.auditLog.findFirst({
+      where: { entityType: 'Message', entityId: id, action: 'MESSAGE_QUEUED' },
+      select: { metadata: true },
+    })
+    const { unsubscribedLeftOut = 0 } = (queued?.metadata ?? {}) as { unsubscribedLeftOut?: number }
+    res.json({ ...formatMessageResponse(message), unsubscribedLeftOut })
   } catch (error) {
     console.error('Get message error:', error)
     res.status(500).json({ error: 'Internal server error' })
@@ -412,6 +436,7 @@ router.get('/:id/recipients', requireAuth, requirePermission('communications.vie
       }),
       prisma.messageRecipient.count({ where }),
     ])
+    const stopped = await unsubscribedAddresses()
 
     res.json({
       recipients: recipients.map((r: typeof recipients[0]) => ({
@@ -431,6 +456,7 @@ router.get('/:id/recipients', requireAuth, requirePermission('communications.vie
           phone: r.member.phone,
         },
         unsubscribedAt: r.member ? unsubscribedAt(r.member) : null,
+        addressUnsubscribed: stopped(r.member?.email ?? (r.guestContact as Guest)?.email),
       })),
       total,
       page,
