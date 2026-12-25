@@ -1,4 +1,7 @@
+import crypto from 'node:crypto'
+import type { Prisma } from '@prisma/client'
 import prisma from './prisma.js'
+import { requireOrgId } from './org-context.js'
 
 /** What to select from a member to know whether email can reach them. */
 export const emailReach = {
@@ -23,23 +26,38 @@ export const canBeEmailed = (member: {
 export const unsubscribedAt = (member: { optInPreferences: { bulkUnsubscribedAt: Date | null }[] }) =>
   member.optInPreferences[0]?.bulkUnsubscribedAt ?? null
 
-const sameAddress = (email: string) => email.trim().toLowerCase()
+/** How an address is remembered: per church, so it cannot be matched between two. */
+export const addressHash = (email: string) =>
+  crypto.createHash('sha256').update(`${requireOrgId()}:${email.trim().toLowerCase()}`).digest('hex')
 
-/** The records in this church that have unsubscribed, and the address each has now. */
-export const unsubscribedRecords = () =>
+/** The records that have unsubscribed: the address each had then, and the one it has now. */
+export const unsubscribedRecords = (where: Prisma.OptInPreferenceWhereInput = {}) =>
   prisma.optInPreference.findMany({
-    where: { channel: 'email', bulkUnsubscribedAt: { not: null } },
-    select: { memberId: true, member: { select: { email: true } } },
+    where: { channel: 'email', bulkUnsubscribedAt: { not: null }, ...where },
+    select: { memberId: true, bulkUnsubscribedAddressHash: true, member: { select: { email: true } } },
   })
+
+/** An unsubscribed record stops the address it had then and the one it has now. */
+export const stoppedHashes = (record: Awaited<ReturnType<typeof unsubscribedRecords>>[number]) => {
+  const hashes = [record.bulkUnsubscribedAddressHash, record.member.email && addressHash(record.member.email)]
+  return hashes.filter((hash): hash is string => Boolean(hash))
+}
 
 /**
  * Whether an address has unsubscribed, on whichever record. An inbox is one
- * reader, however the address is typed and wherever staff have put it.
+ * reader, however the address is typed and wherever staff have put it. Naming
+ * the one address asked about keeps the read small.
  */
-export async function unsubscribedAddresses(): Promise<(email: string | null | undefined) => boolean> {
-  const stopped = new Set((await unsubscribedRecords()).map((r) => sameAddress(r.member.email ?? '')))
-  stopped.delete('')
-  return (email) => Boolean(email) && stopped.has(sameAddress(email!))
+export async function unsubscribedAddresses(only?: string): Promise<(email: string | null | undefined) => boolean> {
+  const records =
+    only === undefined
+      ? await unsubscribedRecords()
+      : (
+          await Promise.all([
+            unsubscribedRecords({ bulkUnsubscribedAddressHash: addressHash(only) }),
+            unsubscribedRecords({ member: { email: { contains: only.trim(), mode: 'insensitive' } } }),
+          ])
+        ).flat()
+  const stopped = new Set(records.flatMap(stoppedHashes))
+  return (email) => Boolean(email) && stopped.has(addressHash(email!))
 }
-
-export const isSameAddress = (a: string | null, b: string | null) => Boolean(a && b) && sameAddress(a!) === sameAddress(b!)

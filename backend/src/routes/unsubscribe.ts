@@ -7,8 +7,9 @@ import { Router, Request, Response, NextFunction } from 'express'
 import prisma from '../lib/prisma.js'
 import { runInOrg } from '../lib/org-context.js'
 import {
+  addressHash,
   emailReach,
-  isSameAddress,
+  stoppedHashes,
   unsubscribedAddresses,
   unsubscribedAt,
   unsubscribedRecords,
@@ -68,9 +69,12 @@ async function churchName(): Promise<string> {
   return String(saved?.value || '') || 'your church'
 }
 
-/** The records one person's choice covers: their own, and any other that has their address. */
+/** The records one person's choice covers: their own, and any that stops an address of theirs. */
 async function recordsSharing(memberId: string, email: string | null): Promise<string[]> {
-  const others = (await unsubscribedRecords()).filter((r) => isSameAddress(r.member.email, email))
+  const records = await unsubscribedRecords()
+  const own = records.find((r) => r.memberId === memberId)
+  const theirs = new Set([...(own ? stoppedHashes(own) : []), ...(email ? [addressHash(email)] : [])])
+  const others = records.filter((r) => stoppedHashes(r).some((hash) => theirs.has(hash)))
   return [memberId, ...others.map((r) => r.memberId)]
 }
 
@@ -82,10 +86,13 @@ async function choose(orgId: string, memberId: string, unsubscribe: boolean): Pr
   const email = { channel: 'email' as const }
   if (unsubscribe) await prisma.optInPreference.createMany({ data: [{ ...email, orgId, memberId }], skipDuplicates: true })
   const records = unsubscribe ? [memberId] : await recordsSharing(memberId, member.email)
-  // Only a change is written, so the first date stands and it is logged once.
+  // Only a change is written, so the first date and address stand and it is logged once.
   const { count } = await prisma.optInPreference.updateMany({
     where: { ...email, memberId: { in: records }, bulkUnsubscribedAt: unsubscribe ? null : { not: null } },
-    data: { bulkUnsubscribedAt: unsubscribe ? new Date() : null },
+    data: {
+      bulkUnsubscribedAt: unsubscribe ? new Date() : null,
+      bulkUnsubscribedAddressHash: unsubscribe && member.email ? addressHash(member.email) : null,
+    },
   })
   if (count > 0) {
     const action = unsubscribe ? 'BULK_UNSUBSCRIBED' : 'BULK_RESUBSCRIBED'
@@ -98,7 +105,7 @@ async function choose(orgId: string, memberId: string, unsubscribe: boolean): Pr
 async function current(memberId: string): Promise<View> {
   const member = await prisma.member.findUnique({ where: { id: memberId }, select: emailReach })
   if (!member) return 'ask'
-  const stopped = unsubscribedAt(member) || (await unsubscribedAddresses())(member.email)
+  const stopped = unsubscribedAt(member) || (await unsubscribedAddresses(member.email ?? undefined))(member.email)
   return stopped ? 'unsubscribed' : 'ask'
 }
 

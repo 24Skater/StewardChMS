@@ -211,14 +211,18 @@ Every church-wide email (a message from Communications, including Send again) en
   The page needs no JavaScript.
 - On an `https` address the email also carries `List-Unsubscribe` and `List-Unsubscribe-Post`, so a mail program
   can offer one-click unsubscribing (RFC 8058).
-- The choice is stored in `opt_in_preferences.bulk_unsubscribed_at`. Staff see it on the member and on messages
+- The choice is stored in `opt_in_preferences.bulk_unsubscribed_at`, with a hash of the address at the time. Staff see it on the member and on messages
   they received, and cannot change it. Unsubscribed members are left out of new messages, and checked again as
   each one is sent.
-- The address counts too. Anyone, guests included, whose address equals that of a member who unsubscribed
-  (ignoring case and surrounding spaces) is skipped, and staff see why on their record. **Two people who share an
-  inbox:** one can stop church-wide email for both, and either can subscribe both again.
-- Not covered: if staff clear or change the address on the record that unsubscribed, the old address is no longer
-  known. The choice stays with that record, under its new address.
+- The address counts too, ignoring case and surrounding spaces. Anyone, guests included, is skipped if their address
+  is the one an unsubscribed record had when it unsubscribed, or has now. Staff see why on their record.
+  **Two people who share an inbox:** one can stop church-wide email for both, and either can subscribe both again.
+- So clearing, changing or moving an address does not start the mail again. **Subscribe again** clears the choice on
+  every record that holds the same address, including the record it has since moved away from.
+- **An address given to a different person stays stopped.** That person can subscribe again only with a link from an
+  earlier email. Somebody who never had one has no way to: give them a different address. There is no staff override.
+- `bulk_unsubscribed_address_hash` is SHA-256 of `orgId:address`, without a secret key, so changing `JWT_SECRET` does
+  not start mail again. A hash of an address can be guessed by someone holding the database: treat it as personal data.
 - After a send, the message page says how many chosen people were left out because they unsubscribed.
 - The link starts with the church's own address on a hosted install, otherwise with `CORS_ORIGIN`. If that is
   unset or is `localhost`, messages go out without a link, and the server log, Admin Settings > Email and the

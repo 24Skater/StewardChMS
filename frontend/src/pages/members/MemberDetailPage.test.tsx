@@ -49,7 +49,7 @@ describe('MemberDetailPage email switch', () => {
   it('says when this address unsubscribed through another record', () => {
     addressUnsubscribed = true
     show()
-    expect(screen.getByText(/This address has unsubscribed/)).toBeInTheDocument()
+    expect(screen.getByText(/This address has unsubscribed/)).toHaveTextContent(/use a different address for them/)
     addressUnsubscribed = false
   })
 

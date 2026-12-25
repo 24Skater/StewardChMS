@@ -113,6 +113,7 @@ afterEach(async () => {
   await prisma.message.deleteMany({ where: { createdByUserId: USER.id } })
   await prisma.optInPreference.deleteMany({ where: { memberId: { in: ids } } })
   await prisma.member.deleteMany({ where: { lastName: 'Same' } })
+  await prisma.member.update({ where: { id: ids[0] }, data: { email: address(0) } })
   await prisma.auditLog.deleteMany({ where: { entityId: { in: ids } } })
 })
 
@@ -410,5 +411,89 @@ describe('an address that has unsubscribed', () => {
     await request(app).post(`${link(other.id)}/subscribe`).expect(200)
     expect(await unsubscribedAt(ids[0])).toBeNull()
     expect(await unsubscribedAt(other.id)).toBeNull()
+  })
+})
+
+describe('an unsubscribed address that staff move', () => {
+  const NEW = 'moved@test.example.com'
+  const person = (email: string) => prisma.member.create({ data: { orgId, firstName: 'Next', lastName: 'Same', email } })
+  const rename = (email: string | null) =>
+    request(app).put(`/api/members/${ids[0]}`).set(staff).send({ email }).expect(200)
+  const preference = (memberId = ids[0]) => prisma.optInPreference.findFirstOrThrow({ where: { memberId, channel: 'email' } })
+  const hashOf = (email: string, org = orgId) => crypto.createHash('sha256').update(`${org}:${email}`).digest('hex')
+  const reached = async (memberIds: string[]) => {
+    sendMail.mockClear()
+    const res = await send(memberIds)
+    if (res.status === 201) await settled(res.body.id)
+    return mails().map((m) => m.to).sort()
+  }
+
+  withDb('is remembered only as a hash of this church’s own', async () => {
+    await oneClick()
+    expect((await preference()).bulkUnsubscribedAddressHash).toBe(hashOf(address(0)))
+    expect(hashOf(address(0))).not.toBe(hashOf(address(0), 'another-church'))
+    await request(app).post(`${link()}/subscribe`).expect(200)
+    expect(await preference()).toMatchObject({ bulkUnsubscribedAt: null, bulkUnsubscribedAddressHash: null })
+  })
+
+  withDb.each([
+    ['cleared on the old record', null],
+    ['changed on the old record', NEW],
+  ])('stays stopped when %s and entered on a new one', async (_name, email) => {
+    await oneClick()
+    await rename(email)
+    const next = await person(address(0).toUpperCase())
+    expect(await reached([next.id, ids[1]])).toEqual([address(1)])
+    expect(await reached([ids[0], ids[1]])).toEqual([address(1)])
+    const seen = await request(app).get(`/api/members/${next.id}/opt-in`).set(staff)
+    expect(seen.body.addressUnsubscribed).toBe(true)
+
+    const message = await prisma.message.create({
+      data: {
+        orgId,
+        channel: 'email',
+        body: 'Hi',
+        createdByUserId: USER.id,
+        recipients: { create: [{ orgId, memberId: next.id, deliveryStatus: 'pending' }] },
+      },
+    })
+    sendMail.mockClear()
+    await runInOrg({ orgId, slug: 'test' }, () => deliverMessage(message))
+    expect(sendMail).not.toHaveBeenCalled()
+  })
+
+  withDb('stays stopped at the corrected address too, on any record that has it', async () => {
+    await oneClick()
+    await rename(NEW)
+    const next = await person(NEW.toUpperCase())
+    expect(await reached([next.id, ids[1]])).toEqual([address(1)])
+  })
+
+  withDb('can be subscribed again by the person who left, which frees the address', async () => {
+    await oneClick()
+    await rename(NEW)
+    const next = await person(address(0))
+    await request(app).post(`${link()}/subscribe`).expect(200)
+    expect(await reached([next.id, ids[0]])).toEqual([address(0), NEW])
+  })
+
+  withDb('is freed on every record that holds it, moved ones too', async () => {
+    await oneClick()
+    const next = await person(address(0).toUpperCase())
+    await oneClick(link(next.id))
+    await request(app).put(`/api/members/${next.id}`).set(staff).send({ email: NEW }).expect(200)
+    await request(app).post(`${link()}/subscribe`).expect(200)
+    expect(await preference(next.id)).toMatchObject({ bulkUnsubscribedAt: null, bulkUnsubscribedAddressHash: null })
+    expect(await reached([ids[0], next.id])).toEqual([address(0), NEW])
+  })
+
+  withDb('can be subscribed again by whoever has it now, if they hold a link', async () => {
+    await oneClick()
+    await rename(NEW)
+    const next = await person(address(0))
+    expect((await request(app).get(link(next.id))).text).toContain('Subscribe again')
+    await request(app).post(`${link(next.id)}/subscribe`).expect(200)
+    expect(await preference()).toMatchObject({ bulkUnsubscribedAt: null, bulkUnsubscribedAddressHash: null })
+    expect(await reached([next.id])).toEqual([address(0)])
   })
 })

@@ -122,9 +122,10 @@ function MemberDetailPage() {
               )}
               {optIn?.addressUnsubscribed && (
                 <p className="mt-1 text-sm text-[var(--st-fg)]">
-                  This address has unsubscribed from church-wide email on another record, so church-wide messages skip
-                  this person too. Schedule notices still go. Whoever reads that inbox can subscribe again from the link
-                  in an earlier email.
+                  This address has unsubscribed from church-wide email, so church-wide messages skip this person. Schedule
+                  notices still go. They can subscribe again from the link in an earlier church email. If they never had
+                  one, because the address used to be someone else&apos;s, nothing here can turn it back on: use a
+                  different address for them.
                 </p>
               )}
               {optInMutation.error && (

@@ -767,6 +767,7 @@ Table is `message_templates`.
 | `channel` | `MessageChannel` | No | `email` / `sms` |
 | `isOptedIn` | `Boolean` | No | `true` = opted in; `false` = opted out; default `true`; column `is_opted_in` |
 | `bulkUnsubscribedAt` | `DateTime` | Yes | Set when the person unsubscribed from church-wide email by the link in one; column `bulk_unsubscribed_at` |
+| `bulkUnsubscribedAddressHash` | `String` | Yes | SHA-256 of `orgId:address` at the time of unsubscribing; personal data; indexed with `orgId`; column `bulk_unsubscribed_address_hash` |
 | `updatedAt` | `DateTime` | No | Last preference change timestamp; column `updated_at` |
 
 **Relations:** `member` (cascade on delete).
