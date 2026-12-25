@@ -45,6 +45,7 @@ export const TENANTED_MODELS = new Set([
   'setting',
   'slotassignment',
   'song',
+  'stoppedaddress',
   'userrole',
   'vendor',
   'worshipplan',

@@ -203,27 +203,32 @@ PUT /api/members/:id/opt-in
 Every church-wide email (a message from Communications, including Send again) ends with the reader's own link to
 `/public/unsubscribe/<token>`. Schedule notices and reminders have no link and still go to someone who unsubscribed.
 
-- The token names the church and the member, signed with a key derived from `JWT_SECRET`. It holds no address and
-  does not expire. Changing `JWT_SECRET` stops every link already sent from working, which also ends the way back
+- The token names the church, the member and a hash of the address the mail went to, signed with a key derived from
+  `JWT_SECRET`. It holds no readable address (the hash can be guessed by someone who has the link) and does not expire. Changing `JWT_SECRET` stops every link already sent from working, which also ends the way back
   for those who unsubscribed: they stay unsubscribed, and there is no staff override.
 - Opening the link shows a page with a button and changes nothing, because mail scanners open links. The button
   unsubscribes without sign-in, also for a read-only or unpaid church. The same page offers **Subscribe again**.
   The page needs no JavaScript.
 - On an `https` address the email also carries `List-Unsubscribe` and `List-Unsubscribe-Post`, so a mail program
   can offer one-click unsubscribing (RFC 8058).
-- The choice is stored in `opt_in_preferences.bulk_unsubscribed_at`, with a hash of the address at the time. Staff see it on the member and on messages
-  they received, and cannot change it. Unsubscribed members are left out of new messages, and checked again as
-  each one is sent.
-- The address counts too, ignoring case and surrounding spaces. Anyone, guests included, is skipped if their address
-  is the one an unsubscribed record had when it unsubscribed, or has now. Staff see why on their record.
-  **Two people who share an inbox:** one can stop church-wide email for both, and either can subscribe both again.
-- So clearing, changing or moving an address does not start the mail again. **Subscribe again** clears the choice on
-  the reader's own record and on every record now at that address. A record since moved to another address stays
-  unsubscribed there; only the old address is freed.
-- **An address given to a different person stays stopped.** That person can subscribe again only with a link from an
-  earlier email. Somebody who never had one has no way to: give them a different address. There is no staff override.
-- `bulk_unsubscribed_address_hash` is SHA-256 of `orgId:address`, without a secret key, so changing `JWT_SECRET` does
-  not start mail again. A hash of an address can be guessed by someone holding the database: treat it as personal data.
+- Unsubscribing records two facts, and staff edits change neither:
+  - **the person:** `opt_in_preferences.bulk_unsubscribed_at`, which follows the record wherever staff move it;
+  - **the address the mail went to:** a row in `stopped_addresses`, ignoring case and surrounding spaces.
+- Anyone is skipped, guests included, if their record is unsubscribed or their address is stopped. Staff see which on
+  the member and on messages, and cannot change either. It is checked again as each message is sent.
+- **Subscribe again** takes back only what that link stands for: the date on its own record and its own address. If
+  the address the church has for the reader now was stopped by another press, the page says so.
+- An address is stopped only if somebody pressed at it. So an unsubscribed person stays off however often staff edit
+  their record, and a newcomer at some other address they were moved to is not blocked by it.
+- **Two people who share an inbox** are both stopped by one press. If the other one then subscribes again, the one who
+  pressed stays off.
+- **An address given to a different person stays stopped** until somebody presses **Subscribe again** on a link sent
+  to that address. If the newcomer has none, give them a different address. There is no staff override.
+- **Known limit:** if staff correct the address of somebody who unsubscribed, and later enter them again as a *new*
+  record with the corrected address, mail can start again, because nobody ever pressed at that address. The link in it
+  stops it.
+- The address hash is SHA-256 of `orgId:address`, without a secret key, so changing `JWT_SECRET` does not start mail
+  again. A hash of an address can be guessed by someone holding the database or a link: treat it as personal data.
 - After a send, the message page says how many chosen people were left out because they unsubscribed.
 - The link starts with the church's own address on a hosted install, otherwise with `CORS_ORIGIN`. If that is
   unset or is `localhost`, messages go out without a link, and the server log, Admin Settings > Email and the

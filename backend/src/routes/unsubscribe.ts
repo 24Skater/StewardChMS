@@ -6,21 +6,16 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import prisma from '../lib/prisma.js'
 import { runInOrg } from '../lib/org-context.js'
-import {
-  addressHash,
-  emailReach,
-  unsubscribedAddresses,
-  unsubscribedAt,
-  unsubscribedRecords,
-} from '../lib/email-reach.js'
+import { addressHash as hashOfEmail, emailReach, unsubscribedAddresses, unsubscribedAt } from '../lib/email-reach.js'
 import { createAuditLog } from '../lib/audit.js'
 import { readUnsubscribeToken } from '../lib/unsubscribe.js'
 import { unsubscribeRateLimiter } from '../middleware/rateLimiter.js'
 
 const router = Router()
 
-/** `ask` offers to unsubscribe; the others say what has happened. */
-type View = 'ask' | 'unsubscribed' | 'resubscribed' | 'email-off'
+/** `ask` offers to unsubscribe; the others say what has happened. `held`: another press stops their address. */
+type View = 'ask' | 'unsubscribed' | 'resubscribed' | 'email-off' | 'held'
+type Link = NonNullable<ReturnType<typeof readUnsubscribeToken>>
 
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -58,6 +53,7 @@ ${button(`${path}/subscribe`, 'Subscribe again')}`
   const lead = {
     ask: `<p>Stop church-wide emails from ${name}? ${DATES}</p>`,
     resubscribed: `<p role="status">You are subscribed to church-wide emails from ${name} again.</p>`,
+    held: `<p role="status">Church-wide emails from ${name} are still stopped for you, because somebody asked for them to stop at the email address the church has for you now. This link cannot turn them back on. Use the link in an earlier email sent to that address, or ask the church office to use a different one. ${DATES}</p>`,
     'email-off': `<p role="status">You are no longer unsubscribed, but your church has turned email off for you, so nothing from ${name} will arrive. Ask the church office to turn it on.</p>`,
   }[view]
   return `${lead}\n${button(path, 'Unsubscribe')}`
@@ -70,69 +66,68 @@ async function churchName(): Promise<string> {
 
 const email = { channel: 'email' as const }
 
-/** Returns how many records changed, so that only a change is logged. */
-async function leave(orgId: string, memberId: string, address: string | null): Promise<number> {
-  const hash = address ? addressHash(address) : null
-  await prisma.optInPreference.createMany({ data: [{ ...email, orgId, memberId }], skipDuplicates: true })
-  // The first date and address stand.
-  const { count } = await prisma.optInPreference.updateMany({
-    where: { ...email, memberId, bulkUnsubscribedAt: null },
-    data: { bulkUnsubscribedAt: new Date(), bulkUnsubscribedAddressHash: hash },
-  })
-  // Somebody else subscribing may have left the date with no address.
-  if (count === 0 && hash) {
-    await prisma.optInPreference.updateMany({
-      where: { ...email, memberId, bulkUnsubscribedAddressHash: null },
-      data: { bulkUnsubscribedAddressHash: hash },
-    })
-  }
-  return count
+/** Makes two presses for one person take turns, so the two facts cannot end up split. */
+const takeTurns = (memberId: string) => prisma.optInPreference.updateMany({ where: { ...email, memberId }, data: email })
+
+const findMember = (id: string) => prisma.member.findUnique({ where: { id }, select: { id: true, ...emailReach } })
+
+/** Whether the address the church has for them now is stopped. */
+async function isHeld(member: { email: string | null }) {
+  return Boolean(member.email) && (await unsubscribedAddresses(member.email!))(member.email)
 }
 
 /**
- * Clears the choice on their own record and any now at their address. A record
- * that has since moved elsewhere keeps its choice, and gives up only this address.
+ * Records two facts: the address the mail went to is stopped, and, while their
+ * record is on file, the person is too. Returns whether either is new.
  */
-async function rejoin(memberId: string, address: string | null): Promise<number> {
-  const records = await unsubscribedRecords()
-  const here = address ? addressHash(address) : null
-  const hashOfNow = (r: (typeof records)[number]) => (r.member.email ? addressHash(r.member.email) : null)
-  const same = records.filter((r) => r.memberId === memberId || (here && hashOfNow(r) === here))
-  const freed = new Set([here, ...same.map((r) => r.bulkUnsubscribedAddressHash)].filter(Boolean))
-  const moved = records.filter((r) => !same.includes(r) && freed.has(r.bulkUnsubscribedAddressHash))
-  await prisma.optInPreference.updateMany({
-    where: { ...email, memberId: { in: same.map((r) => r.memberId) } },
-    data: { bulkUnsubscribedAt: null, bulkUnsubscribedAddressHash: null },
-  })
-  // The address each has now takes the old one's place, so it is kept if staff move them again.
-  for (const record of moved) {
-    await prisma.optInPreference.updateMany({
-      where: { ...email, memberId: record.memberId },
-      data: { bulkUnsubscribedAddressHash: hashOfNow(record) },
-    })
-  }
-  return same.length + moved.length
+async function leave({ orgId, memberId, addressHash }: Link, onFile: boolean): Promise<boolean> {
+  if (onFile) await prisma.optInPreference.createMany({ data: [{ ...email, orgId, memberId }], skipDuplicates: true })
+  const [, address, person] = await prisma.$transaction([
+    takeTurns(memberId),
+    prisma.stoppedAddress.createMany({ data: [{ orgId, addressHash }], skipDuplicates: true }),
+    // The first date stands.
+    prisma.optInPreference.updateMany({
+      where: { ...email, memberId, bulkUnsubscribedAt: null },
+      data: { bulkUnsubscribedAt: new Date() },
+    }),
+  ])
+  return address.count + person.count > 0
 }
 
-/** Records the choice. Someone no longer on file is left alone, and told nothing different. */
-async function choose(orgId: string, memberId: string, unsubscribe: boolean): Promise<View> {
-  const done: View = unsubscribe ? 'unsubscribed' : 'resubscribed'
-  const member = await prisma.member.findUnique({ where: { id: memberId }, select: { id: true, ...emailReach } })
-  if (!member) return done
-  const changed = unsubscribe ? await leave(orgId, memberId, member.email) : await rejoin(memberId, member.email)
-  if (changed > 0) {
+/** Takes back this link's two facts. No other record and no other address is touched. */
+async function rejoin({ memberId, addressHash }: Link): Promise<boolean> {
+  const [, address, person] = await prisma.$transaction([
+    takeTurns(memberId),
+    prisma.stoppedAddress.deleteMany({ where: { addressHash } }),
+    prisma.optInPreference.updateMany({
+      where: { ...email, memberId, bulkUnsubscribedAt: { not: null } },
+      data: { bulkUnsubscribedAt: null },
+    }),
+  ])
+  return address.count + person.count > 0
+}
+
+/** Records the choice. Someone no longer on file is told nothing different. */
+async function choose(link: Link, unsubscribe: boolean): Promise<View> {
+  const member = await findMember(link.memberId)
+  const changed = unsubscribe ? await leave(link, Boolean(member)) : await rejoin(link)
+  if (changed) {
     const action = unsubscribe ? 'BULK_UNSUBSCRIBED' : 'BULK_RESUBSCRIBED'
-    await createAuditLog({ action, entityType: 'Member', entityId: memberId })
+    await createAuditLog({ action, entityType: 'Member', entityId: link.memberId })
   }
-  return !unsubscribe && member.optInPreferences[0]?.isOptedIn === false ? 'email-off' : done
+  if (unsubscribe) return 'unsubscribed'
+  if (member && (await isHeld(member))) return 'held'
+  return member?.optInPreferences[0]?.isOptedIn === false ? 'email-off' : 'resubscribed'
 }
 
 /** What opening the link shows. */
-async function current(memberId: string): Promise<View> {
-  const member = await prisma.member.findUnique({ where: { id: memberId }, select: emailReach })
-  if (!member) return 'ask'
-  const stopped = unsubscribedAt(member) || (await unsubscribedAddresses(member.email ?? undefined))(member.email)
-  return stopped ? 'unsubscribed' : 'ask'
+async function current({ memberId, addressHash }: Link): Promise<View> {
+  const member = await findMember(memberId)
+  const pressed = await prisma.stoppedAddress.findFirst({ where: { addressHash } })
+  // Somebody else's press at an address this reader has since left does not speak for them.
+  const stillThere = !member || (member.email !== null && addressHash === hashOfEmail(member.email))
+  if ((pressed && stillThere) || (member && unsubscribedAt(member))) return 'unsubscribed'
+  return member && (await isHeld(member)) ? 'held' : 'ask'
 }
 
 /** `unsubscribe` is what a POST asks for; a GET leaves it out and writes nothing. */
@@ -145,8 +140,7 @@ const handle = (unsubscribe?: boolean) => async (req: Request, res: Response) =>
     }
     // Unsubscribing is the reader's right whatever the church's subscription says.
     await runInOrg({ orgId: link.orgId, slug: '', readOnly: false }, async () => {
-      const view =
-        unsubscribe === undefined ? await current(link.memberId) : await choose(link.orgId, link.memberId, unsubscribe)
+      const view = unsubscribe === undefined ? await current(link) : await choose(link, unsubscribe)
       res.send(page(show(view, await churchName(), `${req.baseUrl}/${req.params.token}`)))
     })
   } catch (error) {

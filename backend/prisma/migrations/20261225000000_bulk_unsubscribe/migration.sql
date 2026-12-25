@@ -1,5 +1,11 @@
 -- Someone who asked, from the link in an email, to get no more church-wide messages.
 ALTER TABLE "opt_in_preferences" ADD COLUMN "bulk_unsubscribed_at" TIMESTAMP(3);
--- Keeps the address stopped after staff change or move it.
-ALTER TABLE "opt_in_preferences" ADD COLUMN "bulk_unsubscribed_address_hash" TEXT;
-CREATE INDEX "opt_in_preferences_org_id_bulk_unsubscribed_address_hash_idx" ON "opt_in_preferences"("org_id", "bulk_unsubscribed_address_hash");
+-- Addresses a link was pressed at. SHA-256 of "orgId:address", never the address.
+CREATE TABLE "stopped_addresses" (
+    "org_id" TEXT NOT NULL,
+    "address_hash" TEXT NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "stopped_addresses_pkey" PRIMARY KEY ("org_id","address_hash")
+);
+ALTER TABLE "stopped_addresses" ADD CONSTRAINT "stopped_addresses_org_id_fkey" FOREIGN KEY ("org_id") REFERENCES "orgs"("id") ON DELETE CASCADE ON UPDATE CASCADE;

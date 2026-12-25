@@ -34,7 +34,8 @@ async function preferencesOf(memberId: string) {
     sms: of('sms')?.isOptedIn ?? true,
     unsubscribedAt,
     // Another record with this address did, which stops this one too.
-    addressUnsubscribed: !unsubscribedAt && (await unsubscribedAddresses(member?.email ?? undefined))(member?.email),
+    addressUnsubscribed:
+      !unsubscribedAt && Boolean(member?.email) && (await unsubscribedAddresses(member!.email!))(member!.email),
   }
 }
 

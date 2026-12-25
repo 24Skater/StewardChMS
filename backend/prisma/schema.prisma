@@ -42,6 +42,7 @@ model Org {
   messageRecipients       MessageRecipient[]
   messageTemplates        MessageTemplate[]
   optInPreferences        OptInPreference[]
+  stoppedAddresses        StoppedAddress[]
   funds                   Fund[]
   donations               Donation[]
   pledges                 Pledge[]
@@ -582,10 +583,6 @@ model OptInPreference {
   isOptedIn Boolean        @default(true) @map("is_opted_in")
   // Set by the person, from an email's link: church-wide messages only.
   bulkUnsubscribedAt DateTime? @map("bulk_unsubscribed_at")
-  // SHA-256 of "orgId:address" as it was then, so the address stays stopped after staff move it. No secret key:
-  // changing one must not start the mail again. A hash of an address can be guessed by somebody holding the
-  // database, so this is still personal data.
-  bulkUnsubscribedAddressHash String? @map("bulk_unsubscribed_address_hash")
   updatedAt DateTime       @updatedAt @map("updated_at")
 
   // Relations
@@ -593,9 +590,22 @@ model OptInPreference {
   org    Org    @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@unique([memberId, channel])
-  @@index([orgId, bulkUnsubscribedAddressHash])
   @@index([orgId])
   @@map("opt_in_preferences")
+}
+
+/// An address a link was pressed at, to get no more church-wide email there, whoever's record holds it.
+/// SHA-256 of "orgId:address". No secret key: changing one must not start the mail again. A hash of an
+/// address can be guessed by somebody holding the database, so this is still personal data.
+model StoppedAddress {
+  orgId       String   @map("org_id")
+  addressHash String   @map("address_hash")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  org Org @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@id([orgId, addressHash])
+  @@map("stopped_addresses")
 }
 
 // ============================================

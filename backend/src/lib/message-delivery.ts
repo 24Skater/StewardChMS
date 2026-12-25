@@ -31,8 +31,8 @@ function pendingRecipients(messageId: string, ids?: string[]) {
 }
 
 /** The text with the way to stop these emails under it, and the same for the mail program. */
-function withUnsubscribe(memberId: string, text: string) {
-  const url = unsubscribeUrl(memberId)
+function withUnsubscribe(memberId: string, email: string, text: string) {
+  const url = unsubscribeUrl(memberId, email)
   if (!url) return { text }
   return {
     text: `${text}\n\n--\nTo stop church-wide emails from us, open this link:\n${url}`,
@@ -55,7 +55,7 @@ async function prepare(recipient: Recipient, body: string): Promise<Omit<Mail, '
     // Read now, not when the message was written: they may have just unsubscribed.
     if (optIn?.bulkUnsubscribedAt) return { error: 'Unsubscribed from church-wide emails' }
     if (member.email && (await unsubscribedAddresses(member.email))(member.email)) return { error: ADDRESS_UNSUBSCRIBED }
-    if (member.email) return { to: member.email, ...withUnsubscribe(member.id, substituteVariables(body, member)) }
+    if (member.email) return { to: member.email, ...withUnsubscribe(member.id, member.email, substituteVariables(body, member)) }
   } else {
     const guest = recipient.guestContact as { name?: string; email?: string } | null
     if (guest?.email) {

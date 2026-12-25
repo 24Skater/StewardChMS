@@ -767,12 +767,27 @@ Table is `message_templates`.
 | `channel` | `MessageChannel` | No | `email` / `sms` |
 | `isOptedIn` | `Boolean` | No | `true` = opted in; `false` = opted out; default `true`; column `is_opted_in` |
 | `bulkUnsubscribedAt` | `DateTime` | Yes | Set when the person unsubscribed from church-wide email by the link in one; column `bulk_unsubscribed_at` |
-| `bulkUnsubscribedAddressHash` | `String` | Yes | SHA-256 of `orgId:address` at the time of unsubscribing; personal data; indexed with `orgId`; column `bulk_unsubscribed_address_hash` |
 | `updatedAt` | `DateTime` | No | Last preference change timestamp; column `updated_at` |
 
 **Relations:** `member` (cascade on delete).
 
 **Constraints:** `@@unique([memberId, channel])` ensures one row per member per channel. Table is `opt_in_preferences`.
+
+---
+
+### StoppedAddress
+
+**Purpose:** An address an unsubscribe link was pressed at. Church-wide email skips it, whoever's record holds it.
+
+| Field | Type | Nullable | Description |
+|-------|------|----------|-------------|
+| `orgId` | `String` | No | FK to Org; column `org_id` |
+| `addressHash` | `String` | No | SHA-256 of `orgId:address` (lower case, trimmed). Guessable by someone holding the database, so personal data; column `address_hash` |
+| `createdAt` | `DateTime` | No | When it was first stopped; column `created_at` |
+
+**Relations:** `org` (cascade on delete).
+
+**Constraints:** primary key `(orgId, addressHash)`. Table is `stopped_addresses`.
 
 ---
 

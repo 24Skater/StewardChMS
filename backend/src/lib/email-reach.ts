@@ -1,5 +1,4 @@
 import crypto from 'node:crypto'
-import type { Prisma } from '@prisma/client'
 import prisma from './prisma.js'
 import { requireOrgId } from './org-context.js'
 
@@ -30,34 +29,15 @@ export const unsubscribedAt = (member: { optInPreferences: { bulkUnsubscribedAt:
 export const addressHash = (email: string) =>
   crypto.createHash('sha256').update(`${requireOrgId()}:${email.trim().toLowerCase()}`).digest('hex')
 
-/** The records that have unsubscribed: the address each had then, and the one it has now. */
-export const unsubscribedRecords = (where: Prisma.OptInPreferenceWhereInput = {}) =>
-  prisma.optInPreference.findMany({
-    where: { channel: 'email', bulkUnsubscribedAt: { not: null }, ...where },
-    select: { memberId: true, bulkUnsubscribedAddressHash: true, member: { select: { email: true } } },
-  })
-
-/** An unsubscribed record stops the address it had then and the one it has now. */
-const stoppedHashes = (record: Awaited<ReturnType<typeof unsubscribedRecords>>[number]) => {
-  const hashes = [record.bulkUnsubscribedAddressHash, record.member.email && addressHash(record.member.email)]
-  return hashes.filter((hash): hash is string => Boolean(hash))
-}
-
 /**
- * Whether an address has unsubscribed, on whichever record. An inbox is one
- * reader, however the address is typed and wherever staff have put it. Naming
- * the one address asked about keeps the read small.
+ * Whether somebody unsubscribed at an address, whoever's record holds it now.
+ * Naming the one address asked about makes it a single lookup.
  */
 export async function unsubscribedAddresses(only?: string): Promise<(email: string | null | undefined) => boolean> {
-  const records =
-    only === undefined
-      ? await unsubscribedRecords()
-      : (
-          await Promise.all([
-            unsubscribedRecords({ bulkUnsubscribedAddressHash: addressHash(only) }),
-            unsubscribedRecords({ member: { email: { contains: only.trim(), mode: 'insensitive' } } }),
-          ])
-        ).flat()
-  const stopped = new Set(records.flatMap(stoppedHashes))
+  const rows = await prisma.stoppedAddress.findMany({
+    where: only ? { addressHash: addressHash(only) } : {},
+    select: { addressHash: true },
+  })
+  const stopped = new Set(rows.map((row) => row.addressHash))
   return (email) => Boolean(email) && stopped.has(addressHash(email!))
 }

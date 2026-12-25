@@ -1,10 +1,11 @@
 /**
- * The unsubscribe link: it names a church and a member, signed, and nothing
- * else. It does not expire, because an old email must still be able to stop the
+ * The unsubscribe link: it names a church, a member and a hash of the address
+ * the mail went to, signed, so later edits do not change what it means. It does not expire, because an old email must still be able to stop the
  * next one. Changing JWT_SECRET ends every link already sent.
  */
 import crypto from 'node:crypto'
 import { JWT_SECRET } from './auth.js'
+import { addressHash } from './email-reach.js'
 import { currentOrg } from './org-context.js'
 import { isPrivateAddress, publicAddress } from './platform-domain.js'
 
@@ -14,25 +15,25 @@ const sign = (value: string): Buffer => {
   return crypto.createHmac('sha256', key).update(value).digest()
 }
 
-export function unsubscribeToken(orgId: string, memberId: string): string {
-  const named = `${orgId}.${memberId}`
+export function unsubscribeToken(orgId: string, memberId: string, addressHash: string): string {
+  const named = `${orgId}.${memberId}.${addressHash}`
   return `${named}.${sign(named).toString('base64url')}`
 }
 
-export function readUnsubscribeToken(token: string): { orgId: string; memberId: string } | null {
-  const [orgId, memberId, signature, extra] = token.split('.')
+export function readUnsubscribeToken(token: string): { orgId: string; memberId: string; addressHash: string } | null {
+  const [orgId, memberId, addressHash, signature, extra] = token.split('.')
   if (!signature || extra !== undefined) return null
-  const expected = Buffer.from(sign(`${orgId}.${memberId}`).toString('base64url'))
+  const expected = Buffer.from(sign(`${orgId}.${memberId}.${addressHash}`).toString('base64url'))
   const given = Buffer.from(signature)
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null
-  return { orgId, memberId }
+  return { orgId, memberId, addressHash }
 }
 
 /** The member's link, or null if this install does not know its public address. */
-export function unsubscribeUrl(memberId: string): string | null {
+export function unsubscribeUrl(memberId: string, email: string): string | null {
   const org = currentOrg()
   const base = org && publicAddress(org.slug)
-  return base ? `${base}/public/unsubscribe/${unsubscribeToken(org.orgId, memberId)}` : null
+  return base ? `${base}/public/unsubscribe/${unsubscribeToken(org.orgId, memberId, addressHash(email))}` : null
 }
 
 /** What is wrong with the links for this address, or null. */
