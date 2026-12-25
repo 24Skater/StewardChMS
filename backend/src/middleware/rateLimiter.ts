@@ -1,6 +1,8 @@
 import crypto from 'node:crypto'
-import rateLimit, { type AugmentedRequest } from 'express-rate-limit'
+import rateLimit, { type AugmentedRequest, type Options } from 'express-rate-limit'
 import { createAuditLog } from '../lib/audit.js'
+import { appBaseUrl } from '../lib/platform-domain.js'
+import { refuse } from '../lib/refuse.js'
 
 /**
  * Rate limiter for authentication endpoints.
@@ -21,7 +23,7 @@ export const authRateLimiter = rateLimit({
  * Rate limiter for login specifically.
  * Even more restrictive.
  */
-const signInLimiter = () =>
+const signInLimiter = (options?: Partial<Options>) =>
   rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 5, // 5 login attempts per window
@@ -31,11 +33,23 @@ const signInLimiter = () =>
     standardHeaders: true,
     legacyHeaders: false,
     skipSuccessfulRequests: true, // Don't count successful logins
+    ...options,
   })
 
 export const loginRateLimiter = signInLimiter()
+// A failed single sign-on is a redirect, which the status alone calls a success. Not counted:
+// the provider being down (our fault) and an expired handshake (it guesses nothing).
+const SSO_FAILURE = /\/login\?error=(?!sso_unavailable|sso_expired)/
+
 // Its own counter: whoever is refused for passwords is told to use single sign-on.
-export const ssoRateLimiter = signInLimiter()
+export const ssoRateLimiter = signInLimiter({
+  requestWasSuccessful: (_req, res) =>
+    res.statusCode < 400 && !SSO_FAILURE.test(String(res.getHeader('location'))),
+  handler: (req, res, _next, options) => {
+    const page = `${appBaseUrl(req.org?.slug ?? '')}/login?error=sso_limited`
+    refuse(req, res, options.statusCode, options.message, page)
+  },
+})
 
 // When each locked key's window ends, so it is written to the audit log once.
 const auditedLocks = new Map<string, number>()

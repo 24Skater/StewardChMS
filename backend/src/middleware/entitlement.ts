@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express'
 import { verifyToken } from '../lib/auth.js'
 import { runInOrg } from '../lib/org-context.js'
+import { refuse } from '../lib/refuse.js'
 import { extractToken } from './auth.js'
 import {
   billingUrl,
@@ -45,10 +46,10 @@ export async function requireEntitlement(
 
   if (refused) {
     if (!(await isSignedIn(req))) {
-      res.status(402).json({ error: 'This is not available right now.', code: 'not_available' })
+      refuse(req, res, 402, { error: 'This is not available right now.', code: 'not_available' })
       return
     }
-    res.status(402).json({
+    refuse(req, res, 402, {
       error: inactive ? INACTIVE_MESSAGE : READ_ONLY_MESSAGE,
       code: inactive ? 'subscription_inactive' : 'subscription_read_only',
       billingUrl: billingUrl(),

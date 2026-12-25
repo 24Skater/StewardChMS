@@ -31,6 +31,10 @@ const SSO_ERRORS: Record<string, string> = {
   sso_no_account:
     'We could not sign you in. If you are new to this church, ask an administrator to add you.',
   sso_failed: 'Single sign-on did not complete. Sign in with your password below.',
+  sso_limited:
+    'Too many single sign-on attempts from this network. Wait 15 minutes, or sign in with your password below.',
+  sso_closed:
+    'Single sign-on is not available at this address. Check the address, or ask your church administrator.',
 }
 
 /**

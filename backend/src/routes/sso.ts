@@ -101,6 +101,14 @@ function frontendUrl(slug: string, path: string): string {
   return `${appBaseUrl(slug)}${path}`
 }
 
+/** The provider's fault, not the visitor's: no connection, no answer in time, or a server error. */
+function isProviderDown(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  const { message, code, cause } = error as Error & { code?: string; cause?: { status?: number } }
+  // "fetch failed" is all Node says when there is no connection.
+  return message === 'fetch failed' || code === 'OAUTH_TIMEOUT' || (cause?.status ?? 0) >= 500
+}
+
 function clearHandoffCookies(res: Response): void {
   for (const name of [VERIFIER_COOKIE, STATE_COOKIE, NONCE_COOKIE]) {
     res.clearCookie(name, { path: '/' })
@@ -273,7 +281,8 @@ router.get('/callback', ssoRateLimiter, async (req: Request, res: Response) => {
     // A failed state or nonce check lands here, as does a refused code. The
     // person sees one message; the reason goes to the log.
     console.error('SSO callback error:', error)
-    res.redirect(frontendUrl(org.slug, '/login?error=sso_failed'))
+    const reason = isProviderDown(error) ? 'sso_unavailable' : 'sso_failed'
+    res.redirect(frontendUrl(org.slug, `/login?error=${reason}`))
   }
 })
 

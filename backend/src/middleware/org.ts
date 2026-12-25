@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express'
 import prisma from '../lib/prisma.js'
+import { refuse } from '../lib/refuse.js'
 import { OrgContext, runInOrg, withoutOrgScope } from '../lib/org-context.js'
 import { extractTenantSlug, rootDomain } from '../lib/platform-domain.js'
 
@@ -77,7 +78,7 @@ export async function resolveOrg(req: Request, res: Response, next: NextFunction
       // a church that does not exist here — 404 rather than 500, and without
       // saying whether the slug is free, which is the console's business.
       if (rootDomain()) {
-        res.status(404).json({ error: 'Unknown organization' })
+        refuse(req, res, 404, { error: 'Unknown organization' })
         return
       }
       // Self-hosted and not set up yet: let it through unscoped so /api/setup
