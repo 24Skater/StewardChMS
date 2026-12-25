@@ -33,10 +33,13 @@ function tokensUsedIn(files: string[]): Map<string, string[]> {
   return usedBy
 }
 
+const DARK_BLOCKS = /\.dark[^{}]*\{[^}]*\}/g
+
+/** What light mode gets: everything declared outside the dark blocks. */
 function tokensDefinedIn(files: string[]): Set<string> {
   const defined = new Set<string>()
   for (const file of files) {
-    for (const match of readFileSync(file, 'utf8').matchAll(TOKEN_DECLARATION)) {
+    for (const match of readFileSync(file, 'utf8').replace(DARK_BLOCKS, '').matchAll(TOKEN_DECLARATION)) {
       defined.add(match[1])
     }
   }
@@ -44,7 +47,7 @@ function tokensDefinedIn(files: string[]): Set<string> {
 }
 
 describe('--st- design tokens', () => {
-  it('every --st- variable the frontend uses is defined somewhere', () => {
+  it('every --st- variable the frontend uses is defined for light mode, not only for dark', () => {
     const definitionFiles = [
       require.resolve('@steward-apps/tokens/css'),
       require.resolve('@steward-apps/tokens/themes/chms'),

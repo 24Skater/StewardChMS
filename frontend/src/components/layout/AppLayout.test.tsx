@@ -52,20 +52,3 @@ describe('menu button on small screens', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
-
-describe('sidebar background', () => {
-  it('falls back to the page background where the sidebar token is not set (light mode)', () => {
-    render(
-      <MemoryRouter initialEntries={['/dashboard']}>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route path="*" element={<p>page</p>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    )
-
-    const sidebar = document.querySelector('aside')
-    expect(sidebar?.className).toContain('bg-[var(--st-sidebar-bg,var(--st-bg))]')
-  })
-})

@@ -22,6 +22,16 @@
   --st-color-neutral-border:   #DDD0A8;
   --st-color-neutral-subtle:   #FAF7F2;
 
+  /* ===== Sidebar and hover — Light ===== */
+  --st-surface-hover:     var(--st-surfaceMuted);
+  --st-sidebar-bg:        var(--st-bg);
+  --st-sidebar-fg:        var(--st-fg);
+  --st-sidebar-muted:     var(--st-mutedFg);
+  --st-sidebar-border:    var(--st-border);
+  --st-sidebar-hover:     var(--st-surface-hover);
+  --st-sidebar-active:    var(--st-primary);
+  --st-sidebar-active-fg: var(--st-primaryFg);
+
   /* ===== Legacy shadcn/ui compatibility — Light ===== */
   --background:             42 50% 96%;
   --foreground:             215 56% 12%;
@@ -102,7 +112,7 @@
 
   --st-sidebar-bg:        #060F1A;
   --st-sidebar-fg:        #F5EED8;
-  --st-sidebar-muted:     rgba(245, 238, 216, 0.4);
+  --st-sidebar-muted:     rgba(245, 238, 216, 0.6);
   --st-sidebar-border:    #0D1B2E;
   --st-sidebar-hover:     rgba(232, 184, 71, 0.12);
   --st-sidebar-active:    #E8B847;
