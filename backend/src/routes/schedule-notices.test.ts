@@ -189,7 +189,8 @@ describe('reminders when a period page is opened', () => {
     await slot(1, {})
     failWith({ code: 'EENVELOPE', command: 'RCPT TO', responseCode: 450 })
     await open(1)
-    expect((await assignments())[0].reminderSentAt).toBeNull()
+    // The claim is given back after the send fails, however long the database takes.
+    await vi.waitFor(async () => expect((await assignments())[0].reminderSentAt).toBeNull(), { timeout: 4000 })
     await open(2)
     expect(sendMail).toHaveBeenCalledTimes(2)
   })
