@@ -37,11 +37,14 @@ const signInLimiter = (options?: Partial<Options>) =>
   })
 
 export const loginRateLimiter = signInLimiter()
+// A failed single sign-on is a redirect, which the status alone calls a success. Not counted:
+// the provider being down (our fault) and an expired handshake (it guesses nothing).
+const SSO_FAILURE = /\/login\?error=(?!sso_unavailable|sso_expired)/
+
 // Its own counter: whoever is refused for passwords is told to use single sign-on.
 export const ssoRateLimiter = signInLimiter({
-  // A failed single sign-on is a redirect, which the status alone calls a success.
   requestWasSuccessful: (_req, res) =>
-    res.statusCode < 400 && !String(res.getHeader('location')).includes('/login?error='),
+    res.statusCode < 400 && !SSO_FAILURE.test(String(res.getHeader('location'))),
   handler: (req, res, _next, options) => {
     const page = `${appBaseUrl(req.org?.slug ?? '')}/login?error=sso_limited`
     refuse(req, res, options.statusCode, options.message, page)

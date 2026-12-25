@@ -15,7 +15,7 @@ import { TEST_ORG_ID } from '../testing/org.js'
 vi.mock('openid-client', () => ({
   discovery: vi.fn(async () => ({})),
   randomPKCECodeVerifier: () => 'verifier',
-  calculatePKCECodeChallenge: async () => 'challenge',
+  calculatePKCECodeChallenge: vi.fn(async () => 'challenge'),
   randomState: () => 'state',
   randomNonce: () => 'nonce',
   buildAuthorizationUrl: () => new URL('https://id.example.test/authorize'),
@@ -136,23 +136,44 @@ describe.skipIf(!process.env.DATABASE_URL)('where single sign-on leaves the brow
     expect(res.headers.location).toBe(`${to}/login?error=sso_expired`)
   })
 
-  const expired = (from: string) => get('callback', CHURCH, from).set('Accept', BROWSER)
+  const callback = (from: string) =>
+    get('callback?code=c&state=state', CHURCH, from).set('Accept', BROWSER).set('Cookie', cookies)
+
+  /** A callback the provider's answer fails: a wrong state, a used code. */
+  const failed = (from: string) => {
+    vi.mocked(client.authorizationCodeGrant).mockRejectedValueOnce(new Error('state'))
+    return callback(from)
+  }
 
   it('stops an address after five failed callbacks, and says so on the sign-in page', async () => {
     set(HOSTED)
     const from = newAddress()
     for (let i = 0; i < 5; i++) {
-      expect((await expired(from)).headers.location).toBe(`https://${CHURCH}/login?error=sso_expired`)
+      expect((await failed(from)).headers.location).toBe(`https://${CHURCH}/login?error=sso_failed`)
     }
 
     for (let i = 0; i < 2; i++) {
-      const refused = await expired(from)
+      const refused = await callback(from)
       expect(refused.status).toBe(302)
       expect(refused.headers.location).toBe(`https://${CHURCH}/login?error=sso_limited`)
     }
     const api = await get('start', CHURCH, from).set('Accept', 'application/json')
     expect(api.status).toBe(429)
     expect(api.body.error).toMatch(/too many/i)
+  })
+
+  it('does not count what is not the visitor failing to prove who they are', async () => {
+    set(HOSTED)
+    const office = newAddress()
+    for (let i = 0; i < 8; i++) {
+      vi.mocked(client.calculatePKCECodeChallenge).mockRejectedValueOnce(new Error('down'))
+      const down = await get('start', CHURCH, office)
+      expect(down.headers.location).toBe(`https://${CHURCH}/login?error=sso_unavailable`)
+      const late = await get('callback', CHURCH, office)
+      expect(late.headers.location).toBe(`https://${CHURCH}/login?error=sso_expired`)
+    }
+    // Untouched: this failure is the first one counted.
+    expect((await failed(office)).headers['ratelimit-remaining']).toBe('4')
   })
 
   it('does not count sign-ins that succeed, however many share an address', async () => {
@@ -165,7 +186,7 @@ describe.skipIf(!process.env.DATABASE_URL)('where single sign-on leaves the brow
       expect(back.headers.location).toBe(`https://${CHURCH}/`)
     }
     // Untouched: this failure is the first one counted.
-    expect((await expired(office)).headers['ratelimit-remaining']).toBe('4')
+    expect((await failed(office)).headers['ratelimit-remaining']).toBe('4')
   })
 
   describe('a person who opens the sign-in address of a church that is closed to them', () => {
