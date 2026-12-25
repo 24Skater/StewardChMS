@@ -79,7 +79,10 @@ async function giveBack(id: string, field: Told): Promise<void> {
       await mark(id, field, { not: null }, null)
       return
     } catch (error) {
-      if (attempt === GIVE_BACK_TRIES) throw error
+      if (attempt === GIVE_BACK_TRIES) {
+        console.error(`Assignment ${id}: the person was not told, but it still reads as told.`)
+        throw error
+      }
       await new Promise((resolve) => setTimeout(resolve, GIVE_BACK_WAIT_MS * attempt))
     }
   }

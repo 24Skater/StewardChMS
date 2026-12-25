@@ -13,7 +13,10 @@ vi.mock('../../hooks/useMembers', () => ({
 vi.mock('../../hooks/useCommunications', () => ({
   useMessageTemplates: vi.fn(),
   useSendMessage: vi.fn(),
+  useSendingStatus: () => ({ data: { unsubscribeLink } }),
 }))
+
+let unsubscribeLink = true
 
 import { useMembers } from '../../hooks/useMembers'
 import { useMessageTemplates, useSendMessage } from '../../hooks/useCommunications'
@@ -41,6 +44,18 @@ describe('ComposeMessagePage', () => {
       </QueryClientProvider>
     )
   }
+
+  it('says when messages will go out with no unsubscribe link', () => {
+    vi.mocked(useMembers).mockReturnValue({ data: { members: [] } } as unknown as ReturnType<typeof useMembers>)
+    vi.mocked(useMessageTemplates).mockReturnValue({ data: { templates: [] } } as unknown as ReturnType<typeof useMessageTemplates>)
+    vi.mocked(useSendMessage).mockReturnValue({ isPending: false } as unknown as ReturnType<typeof useSendMessage>)
+    renderComponent()
+    expect(screen.queryByText(/no unsubscribe link/)).toBeNull()
+    unsubscribeLink = false
+    renderComponent()
+    expect(screen.getByText(/Ask whoever runs the server to set CORS_ORIGIN/)).toBeInTheDocument()
+    unsubscribeLink = true
+  })
 
   it('renders compose form', () => {
     vi.mocked(useMembers).mockReturnValue({

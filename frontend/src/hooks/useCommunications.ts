@@ -7,6 +7,7 @@ import {
   deleteMessageTemplate,
   getMessages,
   getMessage,
+  getSendingStatus,
   getMessageRecipients,
   getMessageStats,
   sendMessage,
@@ -92,6 +93,10 @@ export function useMessage(id: string) {
     queryFn: () => getMessage(id),
     enabled: !!id,
   })
+}
+
+export function useSendingStatus() {
+  return useQuery({ queryKey: ['messages', 'sending-status'], queryFn: getSendingStatus })
 }
 
 export function useMessageRecipients(messageId: string, params: RecipientSearchParams = {}) {

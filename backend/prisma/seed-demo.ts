@@ -74,6 +74,7 @@ async function clearDemoData() {
   await prisma.message.deleteMany({})
   await prisma.messageTemplate.deleteMany({})
   await prisma.optInPreference.deleteMany({})
+  await prisma.stoppedAddress.deleteMany({})
   await prisma.worshipPlanItem.deleteMany({})
   await prisma.worshipPlan.deleteMany({})
   await prisma.registration.deleteMany({})

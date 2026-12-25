@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMembers } from '../../hooks/useMembers'
-import { useMessageTemplates, useSendMessage } from '../../hooks/useCommunications'
+import { useMessageTemplates, useSendMessage, useSendingStatus } from '../../hooks/useCommunications'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
@@ -37,6 +37,7 @@ export default function ComposeMessagePage() {
   const { data: membersData } = useMembers({ limit: 100 })
   const { data: templatesData } = useMessageTemplates({ limit: 100 })
   const sendMutation = useSendMessage()
+  const { data: sendingStatus } = useSendingStatus()
 
   const {
     register,
@@ -281,6 +282,13 @@ export default function ComposeMessagePage() {
             </div>
           )}
         </div>
+
+        {channel === 'email' && sendingStatus?.unsubscribeLink === false && (
+          <p className="text-sm text-[var(--st-fg)]">
+            Messages will go out with no unsubscribe link. Ask whoever runs the server to set CORS_ORIGIN to the
+            address people open this app at.
+          </p>
+        )}
 
         {/* Actions */}
         <div className="flex gap-4 pt-4">

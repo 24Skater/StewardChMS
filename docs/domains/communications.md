@@ -29,6 +29,7 @@ All endpoints require a valid JWT session cookie (`steward_session`).
 | GET | `/api/messages/:id/recipients` | `communications.view` | List recipients with delivery status |
 | GET | `/api/messages/:id/stats` | `communications.view` | Delivery stats (pending/sent/failed counts) |
 | POST | `/api/messages/:id/resend` | `communications.send` | Send again to those marked failed |
+| GET | `/api/messages/sending-status` | `communications.send` | `{ unsubscribeLink }`: whether messages will have one |
 
 **POST /api/messages request body:**
 
@@ -112,6 +113,7 @@ try gets through, even if other tries fail in between. 409 when there is nobody 
 ```
 
 Missing preferences default to opted-in (true). A PUT only needs to include channels being changed.
+The GET and PUT responses also carry `unsubscribedAt` (see [Unsubscribing](#unsubscribing)), which no PUT changes.
 
 ---
 
@@ -196,6 +198,47 @@ PUT /api/members/:id/opt-in
 
 ---
 
+## Unsubscribing
+
+Every church-wide email (a message from Communications, including Send again) ends with the reader's own link to
+`/public/unsubscribe/<token>`. Schedule notices and reminders have no link and still go to someone who unsubscribed.
+
+- The token names the church, the member and a hash of the address the mail went to, signed with a key derived from
+  `JWT_SECRET`. It holds no readable address (the hash can be guessed by someone who has the link) and does not
+  expire. Changing `JWT_SECRET` stops every link already sent from working, which also ends the way back
+  for those who unsubscribed: they stay unsubscribed, and there is no staff override.
+- Opening the link shows a page with a button and changes nothing, because mail scanners open links. The button
+  unsubscribes without sign-in, also for a read-only or unpaid church. The same page offers **Subscribe again**.
+  The page needs no JavaScript.
+- On an `https` address the email also carries `List-Unsubscribe` and `List-Unsubscribe-Post`, so a mail program
+  can offer one-click unsubscribing (RFC 8058).
+- Unsubscribing records two facts, and staff edits change neither:
+  - **the person:** `opt_in_preferences.bulk_unsubscribed_at`, which follows the record wherever staff move it;
+  - **the address the mail went to:** a row in `stopped_addresses`, ignoring case and surrounding spaces.
+- Anyone is skipped, guests included, if their record is unsubscribed or their address is stopped. Staff see which on
+  the member and on messages, and cannot change either. It is checked again as each message is sent.
+- **Subscribe again** takes back only what that link stands for: the date on its own record and its own address. If
+  the address the church has for the reader now was stopped by another press, the page says so.
+- An address is stopped only if somebody pressed at it. So an unsubscribed person stays off however often staff edit
+  their record, and a newcomer at some other address they were moved to is not blocked by it.
+- **Two people who share an inbox** are both stopped by one press. If the other one then subscribes again, the one who
+  pressed stays off.
+- **An address given to a different person stays stopped** until somebody presses **Subscribe again** on a link sent
+  to that address. If the newcomer has none, give them a different address. There is no staff override.
+- **Known limit:** if staff correct the address of somebody who unsubscribed, and later enter them again as a *new*
+  record with the corrected address, mail can start again, because nobody ever pressed at that address. The link in it
+  stops it. Likewise, when somebody presses **Subscribe again** at a shared address, that address is free for
+  everybody: a *new* record entered there gets mail again, also for the person who had stopped.
+- The address hash is SHA-256 of `orgId:address`, without a secret key, so changing `JWT_SECRET` does not start mail
+  again. A hash of an address can be guessed by someone holding the database or a link: treat it as personal data.
+- After a send, the message page says how many chosen people were left out because they unsubscribed.
+- The link starts with the church's own address on a hosted install, otherwise with `CORS_ORIGIN`. If that is
+  unset or is `localhost`, messages go out without a link, and the server log, Admin Settings > Email and the
+  Compose page say so. With a list, the first usable entry is used; an entry with `*` is never used. A private
+  address (no dot, `.local`, a private IP range) still gets a link, with a warning that it works only on that network.
+
+---
+
 ## Sending
 
 `backend/src/lib/mail.ts` is the only place email is sent. Messages are plain text. A send gives up after
@@ -230,5 +273,7 @@ tried again until it changes or the server restarts.
 | `backend/src/routes/messages.ts` | Message compose, list, recipients, stats |
 | `backend/src/routes/message-templates.ts` | Template CRUD |
 | `backend/src/routes/opt-in.ts` | Per-member per-channel opt-in read/update |
+| `backend/src/routes/unsubscribe.ts` | The page behind the unsubscribe link |
+| `backend/src/lib/unsubscribe.ts` | Signs and reads the link |
 | `backend/src/lib/mail.ts` | SMTP sending and configuration |
 | `backend/src/lib/schedule-mail.ts` | Serving notices and reminders |

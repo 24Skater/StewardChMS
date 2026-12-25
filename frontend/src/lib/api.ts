@@ -914,6 +914,8 @@ export interface MessageTarget {
 
 export interface Message {
   id: string
+  /** Chosen people who were not addressed because they had unsubscribed. */
+  unsubscribedLeftOut?: number
   channel: MessageChannel
   subject: string | null
   body: string
@@ -952,6 +954,10 @@ export interface CreateMessageData {
 
 export interface MessageRecipient {
   id: string
+  /** Set if this member has since unsubscribed from church-wide email. */
+  unsubscribedAt: string | null
+  /** Whether the address has unsubscribed, on this record or another. */
+  addressUnsubscribed: boolean
   messageId: string
   memberId: string | null
   guestContact: {
@@ -1006,6 +1012,10 @@ export async function getMessages(params: MessageSearchParams = {}): Promise<Mes
   return apiRequest<MessageListResponse>(`/messages${query ? `?${query}` : ''}`)
 }
 
+export async function getSendingStatus(): Promise<{ unsubscribeLink: boolean }> {
+  return apiRequest<{ unsubscribeLink: boolean }>('/messages/sending-status')
+}
+
 export async function getMessage(id: string): Promise<Message> {
   return apiRequest<Message>(`/messages/${id}`)
 }
@@ -1045,13 +1055,17 @@ export async function resendMessage(
 export interface MemberOptInPreferences {
   email: boolean
   sms: boolean
+  /** When they unsubscribed from church-wide email themselves. Read only. */
+  unsubscribedAt: string | null
+  /** Another record with the same address unsubscribed, which stops this one too. */
+  addressUnsubscribed: boolean
 }
 
 export async function getMemberOptIn(memberId: string): Promise<MemberOptInPreferences> {
   return apiRequest<MemberOptInPreferences>(`/members/${memberId}/opt-in`)
 }
 
-export async function updateMemberOptIn(memberId: string, data: Partial<MemberOptInPreferences>): Promise<MemberOptInPreferences> {
+export async function updateMemberOptIn(memberId: string, data: Partial<Pick<MemberOptInPreferences, 'email' | 'sms'>>): Promise<MemberOptInPreferences> {
   return apiRequest<MemberOptInPreferences>(`/members/${memberId}/opt-in`, {
     method: 'PUT',
     body: data,

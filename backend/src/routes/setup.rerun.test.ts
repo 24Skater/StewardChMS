@@ -61,6 +61,12 @@ describe('running the setup wizard on a working church', () => {
     await prisma.$disconnect()
   })
 
+  withDb('names the field that stops a step', async () => {
+    const res = await post('step2', { churchName: 'Grace', website: 'grace.org' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Validation failed: website (Invalid URL)')
+  })
+
   withDb('leaves alone what was not sent', async () => {
     expect((await post('step3', { tagline: 'New words' })).status).toBe(200)
     expect((await post('step4', { fromName: 'Office' })).status).toBe(200)

@@ -7,6 +7,7 @@ interface Status {
   source: string
   hosted: boolean
   problem: string | null
+  unsubscribeProblem?: string | null
 }
 
 function statusText({ source, hosted, problem }: Status, savedButOff: boolean): string {
@@ -32,6 +33,7 @@ export default function EmailTestPanel({ savedButOff = false }: { savedButOff?: 
       {status && (
         <p className="text-sm text-[var(--st-fg)]">{statusText(status, savedButOff)}</p>
       )}
+      {status?.unsubscribeProblem && <p className="text-sm text-[var(--st-fg)]">{status.unsubscribeProblem}</p>}
       <Button type="button" variant="outline" disabled={test.isPending} onClick={() => test.mutate()}>
         {test.isPending ? 'Sending...' : 'Send a test email to me'}
       </Button>

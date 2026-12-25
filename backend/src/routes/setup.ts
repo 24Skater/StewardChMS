@@ -96,6 +96,13 @@ async function settlePassword(data: z.infer<typeof setupStep4Schema>): Promise<b
   return true
 }
 
+/** Names what stopped the step: the wizard shows only this sentence. */
+function invalidStep(res: Response, error: z.ZodError) {
+  const fields = error.flatten().fieldErrors as Record<string, string[]>
+  const named = Object.entries(fields).map(([field, why]) => `${field} (${why[0]})`)
+  res.status(400).json({ error: `Validation failed: ${named.join(', ')}`, details: fields })
+}
+
 // ============================================
 // GET /api/setup/status
 // Check if setup is needed
@@ -171,10 +178,7 @@ router.post('/step1', async (req: Request, res: Response) => {
 
     const parseResult = setupStep1Schema.safeParse(req.body)
     if (!parseResult.success) {
-      res.status(400).json({
-        error: 'Validation failed',
-        details: parseResult.error.flatten().fieldErrors,
-      })
+      invalidStep(res, parseResult.error)
       return
     }
 
@@ -363,10 +367,7 @@ router.post('/step2', requireSetupAdmin, async (req: Request, res: Response) => 
   try {
     const parseResult = setupStep2Schema.safeParse(req.body)
     if (!parseResult.success) {
-      res.status(400).json({
-        error: 'Validation failed',
-        details: parseResult.error.flatten().fieldErrors,
-      })
+      invalidStep(res, parseResult.error)
       return
     }
 
@@ -413,10 +414,7 @@ router.post('/step3', requireSetupAdmin, async (req: Request, res: Response) => 
   try {
     const parseResult = setupStep3Schema.safeParse(req.body)
     if (!parseResult.success) {
-      res.status(400).json({
-        error: 'Validation failed',
-        details: parseResult.error.flatten().fieldErrors,
-      })
+      invalidStep(res, parseResult.error)
       return
     }
 
@@ -450,10 +448,7 @@ router.post('/step4', requireSetupAdmin, async (req: Request, res: Response) => 
   try {
     const parseResult = setupStep4Schema.safeParse(req.body)
     if (!parseResult.success) {
-      res.status(400).json({
-        error: 'Validation failed',
-        details: parseResult.error.flatten().fieldErrors,
-      })
+      invalidStep(res, parseResult.error)
       return
     }
 
