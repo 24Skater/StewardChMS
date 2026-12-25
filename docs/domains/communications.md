@@ -28,6 +28,7 @@ All endpoints require a valid JWT session cookie (`steward_session`).
 | GET | `/api/messages/:id` | `communications.view` | Get a single message |
 | GET | `/api/messages/:id/recipients` | `communications.view` | List recipients with delivery status |
 | GET | `/api/messages/:id/stats` | `communications.view` | Delivery stats (pending/sent/failed counts) |
+| POST | `/api/messages/:id/resend` | `communications.send` | Send again to those marked failed |
 
 **POST /api/messages request body:**
 
@@ -62,8 +63,17 @@ Only members with an email address are included. The endpoint returns 400 for no
 **GET /api/messages/:id/stats response:**
 
 ```json
-{ "pending": 0, "sent": 42, "failed": 3, "total": 45 }
+{ "pending": 0, "sent": 42, "failed": 3, "total": 45, "unknown": 1, "cannotEmail": 1 }
 ```
+
+`unknown` and `cannotEmail` are parts of `failed`: those who may have the message after all, and those who
+have no email address, have email turned off, or are marked inactive now (also if they were inactive when the
+message was addressed to them). Send again leaves the second group out until that changes.
+
+**POST /api/messages/:id/resend** takes `{ "includeUnknown": true }` (default false) and returns
+`{ "sending": 2, "unknown": 1 }`, where `unknown` is how many were left out. It never sends to anyone marked
+sent, keeps to each member's email switch, and can be pressed again safely. A result stays unknown until a later
+try gets through, even if other tries fail in between. 409 when there is nobody to send to.
 
 ### Message Templates
 
@@ -112,14 +122,16 @@ Missing preferences default to opted-in (true). A PUT only needs to include chan
 3. A Message record is created with status tracking via MessageRecipient rows (one per member).
 4. An audit log entry (`MESSAGE_QUEUED`) is written immediately.
 5. The HTTP response is returned (201) with the Message record and recipient count.
-6. Delivery runs asynchronously (fire-and-forget promise) via `processMessageDelivery()`.
-7. Each pending recipient is emailed in turn over one connection, and the delivery status is updated. A dropped
-   connection is retried once, unless the server may already have taken the message. After a failure that would
-   repeat (server unreachable, sign-in refused), the rest are marked failed as "Not tried" with the reason. A
-   message the server had but never answered for is marked failed as "may or may not have arrived".
-   There is no queue: recipients left `pending` by a restart are later marked failed, with "The server
-   restarted before this was sent." This waits until no running process could still be sending them
-   (5 minutes plus 90 seconds per recipient of that message), and is checked at startup and every 10 minutes.
+6. Delivery runs asynchronously (fire-and-forget promise) via `deliverMessage()`.
+7. Each pending recipient is claimed in the database, emailed over one connection, and its delivery status
+   updated, so that two runs or two servers never send it twice. A dropped connection is retried once, unless
+   the server may already have taken the message. After a failure that would repeat (server unreachable,
+   sign-in refused), the rest are marked failed as "Not tried" with the reason. A message the server had but
+   never answered for is marked failed as "may or may not have arrived".
+   There is no queue. A message with recipients still `pending` on which no send has started for 5 minutes was
+   interrupted (checked at startup and every minute). Whoever was being sent to is marked "may or may not have
+   arrived", and the others "not sent". Use **Send again** on the message. This compares times stamped by the app
+   server with the database's clock, so keep the two in step (NTP): minutes of difference would judge wrongly.
 
 **Variable substitution** is applied to the message body for each recipient:
 

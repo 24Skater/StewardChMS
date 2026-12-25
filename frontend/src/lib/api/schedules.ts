@@ -129,6 +129,8 @@ export interface SlotAssignment {
   notes: string | null
   notifiedAt: string | null
   reminderSentAt: string | null
+  /** Has an address and email turned on. Sent with the period, not with a single assignment. */
+  canBeEmailed?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -149,6 +151,8 @@ export interface ScheduleSlotWithAssignment extends ScheduleSlot {
 
 export interface SchedulePeriodWithSlots extends SchedulePeriod {
   slots: ScheduleSlotWithAssignment[]
+  /** Today where the church is, as YYYY-MM-DD. */
+  today: string
 }
 
 export interface ConflictInfo {
@@ -274,11 +278,15 @@ export interface PublishNotifications {
   reason: string | null
   /** Names of people who turned email off; not counted in `notSent`. */
   optedOut?: string[]
+  /** Names of people who may or may not have been emailed; not counted either way. */
+  unknown?: string[]
 }
 
 export interface AssignNotification {
   sent: boolean
   reason: string | null
+  /** Not known to be sent: the server may have taken it. */
+  mayHaveArrived?: boolean
 }
 
 export type PublishedPeriod = SchedulePeriod & { notifications?: PublishNotifications }
@@ -297,6 +305,18 @@ export async function publishPeriod(
   return unwrap(
     apiRequest<ApiEnvelope<PublishedPeriod>>(
       `/ministry-calendars/${calendarId}/periods/${periodId}/publish`,
+      { method: 'POST' }
+    )
+  )
+}
+
+export async function notifyPeriod(
+  calendarId: string,
+  periodId: string
+): Promise<{ notifications: PublishNotifications }> {
+  return unwrap(
+    apiRequest<ApiEnvelope<{ notifications: PublishNotifications }>>(
+      `/ministry-calendars/${calendarId}/periods/${periodId}/notify`,
       { method: 'POST' }
     )
   )

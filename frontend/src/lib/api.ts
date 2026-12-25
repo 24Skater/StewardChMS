@@ -990,6 +990,10 @@ export interface MessageStats {
   sent: number
   failed: number
   total: number
+  /** Failed, but the person may have the message: counted within `failed`. */
+  unknown?: number
+  /** Failed, and has no address or has email off now: counted within `failed`. */
+  cannotEmail?: number
 }
 
 export async function getMessages(params: MessageSearchParams = {}): Promise<MessageListResponse> {
@@ -1025,6 +1029,13 @@ export async function sendMessage(data: CreateMessageData): Promise<Message> {
     method: 'POST',
     body: data,
   })
+}
+
+export async function resendMessage(
+  messageId: string,
+  includeUnknown: boolean
+): Promise<{ sending: number; unknown: number }> {
+  return apiRequest(`/messages/${messageId}/resend`, { method: 'POST', body: { includeUnknown } })
 }
 
 // ============================================

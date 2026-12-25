@@ -19,9 +19,12 @@ import {
   SelectValue,
 } from '../../components/ui/select'
 import { DeliveryStatus } from '../../lib/api'
+import { SendAgain } from './SendAgain'
+import { useAuth } from '../../context/AuthContext'
 
 export default function MessageDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const { user } = useAuth()
   const [statusFilter, setStatusFilter] = useState<DeliveryStatus | ''>('')
   const [page, setPage] = useState(1)
 
@@ -61,7 +64,7 @@ export default function MessageDetailPage() {
 
   return (
     <div className="container mx-auto py-8">
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-wrap gap-3 justify-between items-center mb-6">
         <h1 className="text-3xl font-bold text-[var(--st-fg)]">Message Details</h1>
         <Link to="/communications">
           <Button variant="outline" className="border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]">Back to Messages</Button>
@@ -70,7 +73,7 @@ export default function MessageDetailPage() {
 
       {/* Message Info */}
       <div className="bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg p-6 mb-6">
-        <div className="grid grid-cols-2 gap-4 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
           <div>
             <span className="text-[var(--st-muted)]">Channel:</span>
             <Badge className="ml-2" variant={message.channel === 'email' ? 'default' : 'secondary'}>
@@ -107,7 +110,7 @@ export default function MessageDetailPage() {
 
       {/* Delivery Stats */}
       {stats && (
-        <div className="grid grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
           <div className="bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg p-4 text-center">
             <div className="text-2xl font-bold text-[var(--st-fg)]">{stats.total}</div>
             <div className="text-[var(--st-muted)]">Total</div>
@@ -127,9 +130,18 @@ export default function MessageDetailPage() {
         </div>
       )}
 
+      {stats && message.channel !== 'sms' && user?.permissions.includes('communications.send') && (
+        <SendAgain
+          messageId={message.id}
+          failed={stats.failed}
+          unknown={stats.unknown ?? 0}
+          cannotEmail={stats.cannotEmail ?? 0}
+        />
+      )}
+
       {/* Recipients */}
       <div className="bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg">
-        <div className="p-4 border-b border-[var(--st-border)] flex justify-between items-center">
+        <div className="p-4 border-b border-[var(--st-border)] flex flex-wrap gap-3 justify-between items-center">
           <h2 className="text-xl font-semibold text-[var(--st-fg)]">Recipients</h2>
           <Select
             value={statusFilter || 'all'}

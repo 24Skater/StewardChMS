@@ -545,6 +545,8 @@ model MessageRecipient {
   deliveryStatus DeliveryStatus @default(pending) @map("delivery_status")
   deliveredAt    DateTime?      @map("delivered_at")
   errorMessage   String?        @map("error_message")
+  // When a send was last started or asked for: how far a run has got.
+  attemptedAt    DateTime?      @map("attempted_at")
 
   // Relations
   message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)

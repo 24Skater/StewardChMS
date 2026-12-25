@@ -10,6 +10,7 @@ import {
   getMessageRecipients,
   getMessageStats,
   sendMessage,
+  resendMessage,
   getMemberOptIn,
   updateMemberOptIn,
   MessageTemplateSearchParams,
@@ -120,6 +121,18 @@ export function useSendMessage() {
     mutationFn: (data: CreateMessageData) => sendMessage(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['messages'] })
+    },
+  })
+}
+
+export function useResendMessage(messageId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (includeUnknown: boolean) => resendMessage(messageId, includeUnknown),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['messageStats', messageId] })
+      queryClient.invalidateQueries({ queryKey: ['messageRecipients', messageId] })
     },
   })
 }

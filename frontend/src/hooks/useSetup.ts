@@ -5,6 +5,7 @@ const API_BASE = '/api'
 
 interface SetupStatus {
   needsSetup: boolean
+  hasPrimaryAdmin: boolean
   hasUsers: boolean
   isComplete: boolean
 }
@@ -229,6 +230,8 @@ export function useSetupSummary() {
   return useQuery({
     queryKey: ['setup', 'summary'],
     queryFn: fetchSetupSummary,
+    // The wizard fills its forms from a fresh answer, and waits until it has one.
+    refetchOnMount: 'always',
   })
 }
 

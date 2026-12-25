@@ -11,6 +11,7 @@ import {
   fetchPeriod,
   createPeriod,
   publishPeriod,
+  notifyPeriod,
   deletePeriod,
   createSlot,
   updateSlot,
@@ -233,6 +234,21 @@ export function usePublishPeriod() {
     onSuccess: (_, { calendarId, periodId }) => {
       queryClient.invalidateQueries({ queryKey: scheduleKeys.period(calendarId, periodId) })
       queryClient.invalidateQueries({ queryKey: scheduleKeys.periods(calendarId) })
+    },
+  })
+}
+
+export function useNotifyPeriod() {
+  const queryClient = useQueryClient()
+
+  return useMutation<
+    Awaited<ReturnType<typeof notifyPeriod>>,
+    ApiClientError,
+    { calendarId: string; periodId: string }
+  >({
+    mutationFn: ({ calendarId, periodId }) => notifyPeriod(calendarId, periodId),
+    onSuccess: (_, { calendarId, periodId }) => {
+      queryClient.invalidateQueries({ queryKey: scheduleKeys.period(calendarId, periodId) })
     },
   })
 }
