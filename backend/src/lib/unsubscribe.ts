@@ -1,7 +1,7 @@
 /**
  * The unsubscribe link: it names a church, a member and a hash of the address
- * the mail went to, signed, so later edits do not change what it means. It does not expire, because an old email must still be able to stop the
- * next one. Changing JWT_SECRET ends every link already sent.
+ * the mail went to, signed, so later edits do not change what it means. It does not expire, because an
+ * old email must still be able to stop the next one. Changing JWT_SECRET ends every link already sent.
  */
 import crypto from 'node:crypto'
 import { JWT_SECRET } from './auth.js'

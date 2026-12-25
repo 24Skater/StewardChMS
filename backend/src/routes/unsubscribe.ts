@@ -134,7 +134,8 @@ async function current({ memberId, addressHash }: Link): Promise<View> {
 const handle = (unsubscribe?: boolean) => async (req: Request, res: Response) => {
   try {
     const link = readUnsubscribeToken(req.params.token)
-    if (!link) {
+    // A deleted church's links are as dead as a mistyped one.
+    if (!link || !(await prisma.org.findUnique({ where: { id: link.orgId }, select: { id: true } }))) {
       res.status(404).send(page('<p>This link does not work. Check that you opened the whole link from the email.</p>'))
       return
     }

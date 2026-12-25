@@ -541,6 +541,36 @@ describe('the person who unsubscribed, wherever staff put them', () => {
   })
 })
 
+describe('one press', () => {
+  withDb('dates only its own record', async () => {
+    await prisma.optInPreference.create({ data: { orgId, memberId: ids[1], channel: 'email' } })
+    await oneClick()
+    expect(await unsubscribedAt(ids[1])).toBeNull()
+  })
+
+  withDb('still shows on its link after the record moves', async () => {
+    await oneClick()
+    await rename(Y)
+    expect((await request(app).get(link())).text).toContain('You are unsubscribed')
+  })
+
+  withDb('leaves a moved person out of a new message, not failed in it', async () => {
+    await oneClick()
+    await rename(Y)
+    const res = await send([ids[0], ids[1]])
+    expect(res.body.unsubscribedLeftOut).toBe(1)
+    expect((await settled(res.body.id)).map((r) => r.memberId)).toEqual([ids[1]])
+  })
+
+  withDb('does not work for a church that has been deleted', async () => {
+    const path = `/public/unsubscribe/${unsubscribeToken('gone-church', ids[0], hashOf(X, 'gone-church'))}`
+    for (const res of [await oneClick(path), await request(app).get(path), await request(app).post(`${path}/subscribe`)]) {
+      expect(res.status).toBe(404)
+      expect(res.text).toContain('This link does not work')
+    }
+  })
+})
+
 describe('two people and one inbox', () => {
   withDb('are both stopped by one press, and after the other subscribes again the presser stays off', async () => {
     const other = await person(X.toUpperCase())
