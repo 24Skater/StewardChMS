@@ -77,7 +77,7 @@ function MemberDetailPage() {
         </div>
         <div className="flex gap-3">
           <Link to={`/members/${member.id}/edit`}>
-            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]">
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
               Edit Member
             </Button>
           </Link>

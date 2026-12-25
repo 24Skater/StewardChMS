@@ -92,7 +92,7 @@ export default function FundsPage() {
   }
 
   if (error) {
-    return <div className="p-4 text-[var(--st-color-danger)]">Error loading funds</div>
+    return <div className="p-4 text-[var(--st-danger)]">Error loading funds</div>
   }
 
   return (
@@ -101,7 +101,7 @@ export default function FundsPage() {
         <h1 className="text-2xl font-bold text-[var(--st-fg)]">Funds</h1>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button onClick={handleOpenCreate} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Add Fund</Button>
+            <Button onClick={handleOpenCreate} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Add Fund</Button>
           </DialogTrigger>
           <DialogContent className="bg-[var(--st-surface)] border-[var(--st-border)]">
             <DialogHeader>
@@ -141,7 +141,7 @@ export default function FundsPage() {
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-[var(--st-border)] text-[var(--st-fg)]">
                   Cancel
                 </Button>
-                <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+                <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
                   {editingFund ? 'Update' : 'Create'}
                 </Button>
               </div>

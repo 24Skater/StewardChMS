@@ -32,7 +32,7 @@ function formatDate(dateStr: string | null): string {
 }
 
 const statusColors: Record<PledgeStatus, string> = {
-  active: 'bg-[var(--st-color-success)]/20 text-[var(--st-color-success)]',
+  active: 'bg-[var(--st-success)]/20 text-[var(--st-success)]',
   completed: 'bg-[var(--st-primary)]/20 text-[var(--st-primary)]',
   canceled: 'bg-[var(--st-border)] text-[var(--st-muted)]',
 }
@@ -104,7 +104,7 @@ export default function PledgesPage() {
   }
 
   if (error) {
-    return <div className="p-4 text-[var(--st-color-danger)]">Error loading pledges</div>
+    return <div className="p-4 text-[var(--st-danger)]">Error loading pledges</div>
   }
 
   return (
@@ -121,7 +121,7 @@ export default function PledgesPage() {
             {isExporting ? 'Exporting...' : 'Export CSV'}
           </Button>
           <Link to="/pledges/new">
-            <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Add Pledge</Button>
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Add Pledge</Button>
           </Link>
         </div>
       </div>
@@ -199,7 +199,7 @@ export default function PledgesPage() {
                         ? `${pledge.member.firstName} ${pledge.member.lastName}`
                         : '-'}
                     </TableCell>
-                    <TableCell className="font-semibold text-[var(--st-color-success)]">
+                    <TableCell className="font-semibold text-[var(--st-success)]">
                       {formatCents(pledge.amountCents)}
                     </TableCell>
                     <TableCell className="text-[var(--st-muted)]">{pledge.fund?.name || 'Undesignated'}</TableCell>

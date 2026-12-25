@@ -212,7 +212,7 @@ function ScheduleDetailPage() {
                   size="sm"
                   onClick={handleSaveRotation}
                   disabled={updateRotationMutation.isPending}
-                  className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+                  className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                 >
                   {updateRotationMutation.isPending ? 'Saving...' : 'Save Rotation'}
                 </Button>
@@ -291,7 +291,7 @@ function ScheduleDetailPage() {
               <Button
                 onClick={handleCreatePeriod}
                 disabled={createPeriodMutation.isPending}
-                className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+                className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
               >
                 {createPeriodMutation.isPending ? 'Creating...' : 'Create'}
               </Button>

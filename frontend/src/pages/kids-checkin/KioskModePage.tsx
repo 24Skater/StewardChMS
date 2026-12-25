@@ -255,7 +255,7 @@ export default function KioskModePage() {
   if (!kioskReady) {
     return (
       <div data-testid="kiosk-root" className={`relative ${isDark ? 'dark' : ''}`}>
-        <div className="min-h-screen bg-gradient-to-br from-[var(--st-primary)] via-purple-600 to-[var(--st-color-success)] flex items-center justify-center p-4">
+        <div className="min-h-screen bg-gradient-to-br from-[var(--st-primary)] via-purple-600 to-[var(--st-success)] flex items-center justify-center p-4">
           <Card className="w-full max-w-md shadow-2xl bg-[var(--st-surface)] border-[var(--st-border)]">
             <CardHeader className="text-center">
               <CardTitle className="text-2xl font-bold text-[var(--st-fg)]">Kiosk Not Activated</CardTitle>
@@ -270,7 +270,7 @@ export default function KioskModePage() {
                 </div>
               )}
               <Button
-                className="w-full h-14 text-lg bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+                className="w-full h-14 text-lg bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                 onClick={handleActivate}
                 disabled={activating}
               >
@@ -285,7 +285,7 @@ export default function KioskModePage() {
 
   return (
     <div data-testid="kiosk-root" className={`relative ${isDark ? 'dark' : ''}`}>
-    <div className="min-h-screen bg-gradient-to-br from-[var(--st-primary)] via-purple-600 to-[var(--st-color-success)] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-[var(--st-primary)] via-purple-600 to-[var(--st-success)] flex items-center justify-center p-4">
       <Card className="w-full max-w-xl shadow-2xl bg-[var(--st-surface)] border-[var(--st-border)]">
         <CardHeader className="text-center pb-2">
           <CardTitle className="text-3xl font-bold text-[var(--st-fg)]">Kids Check-In</CardTitle>
@@ -338,7 +338,7 @@ export default function KioskModePage() {
               </div>
               <div className="flex gap-4">
                 <Button
-                  className="flex-1 h-16 text-xl bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+                  className="flex-1 h-16 text-xl bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                   onClick={handlePhoneSubmit}
                   disabled={phoneNumber.length < 10 || loading}
                 >
@@ -406,7 +406,7 @@ export default function KioskModePage() {
           {/* Confirmation */}
           {step === 'confirm' && selectedChild && selectedOccurrence && (
             <div className="space-y-6">
-              <div className="bg-[var(--st-surface-muted)] border border-[var(--st-border)] p-6 rounded-lg space-y-2">
+              <div className="bg-[var(--st-surfaceMuted)] border border-[var(--st-border)] p-6 rounded-lg space-y-2">
                 <div className="text-2xl font-bold text-center text-[var(--st-fg)]">
                   {selectedChild.firstName} {selectedChild.lastName}
                 </div>
@@ -420,7 +420,7 @@ export default function KioskModePage() {
                 )}
               </div>
               <Button
-                className="w-full h-16 text-xl bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+                className="w-full h-16 text-xl bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                 onClick={handleCheckIn}
                 disabled={loading}
               >
@@ -435,14 +435,14 @@ export default function KioskModePage() {
           {/* Complete - Show Label */}
           {step === 'complete' && labelData && (
             <div className="space-y-6">
-              <div className="text-center text-[var(--st-color-success)] text-xl font-bold">
+              <div className="text-center text-[var(--st-success)] text-xl font-bold">
                 ✓ Check-in successful!
               </div>
               <div ref={labelRef}>
                 <Label data={labelData} />
               </div>
               <div className="flex gap-4">
-                <Button className="flex-1 h-16 text-lg bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]" onClick={() => handlePrint()}>
+                <Button className="flex-1 h-16 text-lg bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]" onClick={() => handlePrint()}>
                   Print Label
                 </Button>
                 <Button variant="outline" className="flex-1 h-16 text-lg border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]" onClick={resetToStart}>
@@ -464,7 +464,7 @@ export default function KioskModePage() {
                 autoFocus
               />
               <Button
-                className="w-full h-16 text-xl bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+                className="w-full h-16 text-xl bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                 onClick={handleCheckout}
                 disabled={checkoutCode.length !== 4 || loading}
               >

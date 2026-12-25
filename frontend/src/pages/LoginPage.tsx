@@ -146,7 +146,7 @@ function LoginPage() {
             <div className="mb-6 rounded-xl border border-[var(--st-border)] bg-[var(--st-surface)]/50 p-6 backdrop-blur-sm">
               <a
                 href={ssoStartUrl()}
-                className="block w-full rounded-lg bg-[var(--st-primary)] py-2.5 text-center font-medium text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+                className="block w-full rounded-lg bg-[var(--st-primary)] py-2.5 text-center font-medium text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
               >
                 {methods.ssoLabel}
               </a>
@@ -224,7 +224,7 @@ function LoginPage() {
             <Button
               type="submit"
               disabled={isSubmitting || loginMutation.isPending}
-              className="w-full bg-[var(--st-primary)] py-2.5 font-medium text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)] disabled:opacity-50"
+              className="w-full bg-[var(--st-primary)] py-2.5 font-medium text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)] disabled:opacity-50"
             >
               {loginMutation.isPending ? 'Signing in...' : 'Sign in'}
             </Button>

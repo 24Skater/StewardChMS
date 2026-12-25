@@ -177,7 +177,7 @@ function HouseholdDetailPage() {
           <Button
             size="sm"
             onClick={() => setShowAddMember(!showAddMember)}
-            className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+            className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
           >
             {showAddMember ? 'Cancel' : 'Add Member'}
           </Button>
@@ -223,7 +223,7 @@ function HouseholdDetailPage() {
                   <Button
                     onClick={handleLinkMember}
                     disabled={!selectedMemberId || linkMutation.isPending}
-                    className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+                    className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                   >
                     Add to Household
                   </Button>

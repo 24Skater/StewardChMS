@@ -103,7 +103,7 @@ export default function VendorsPage() {
   }
 
   if (error) {
-    return <div className="p-4 text-[var(--st-color-danger)]">Error loading vendors</div>
+    return <div className="p-4 text-[var(--st-danger)]">Error loading vendors</div>
   }
 
   return (
@@ -112,7 +112,7 @@ export default function VendorsPage() {
         <h1 className="text-2xl font-bold text-[var(--st-fg)]">Vendors</h1>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button onClick={handleOpenCreate} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Add Vendor</Button>
+            <Button onClick={handleOpenCreate} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Add Vendor</Button>
           </DialogTrigger>
           <DialogContent className="max-w-lg bg-[var(--st-surface)] border-[var(--st-border)]">
             <DialogHeader>
@@ -187,7 +187,7 @@ export default function VendorsPage() {
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-[var(--st-border)] text-[var(--st-fg)]">
                   Cancel
                 </Button>
-                <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+                <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
                   {editingVendor ? 'Update' : 'Create'}
                 </Button>
               </div>

@@ -46,7 +46,7 @@ export default function MessageDetailPage() {
   if (!message) {
     return (
       <div className="container mx-auto py-8">
-        <div className="text-[var(--st-color-danger)]">Message not found</div>
+        <div className="text-[var(--st-danger)]">Message not found</div>
       </div>
     )
   }
@@ -54,11 +54,11 @@ export default function MessageDetailPage() {
   const getStatusBadge = (status: DeliveryStatus) => {
     switch (status) {
       case 'sent':
-        return <Badge className="bg-[var(--st-color-success)] text-white">Sent</Badge>
+        return <Badge className="bg-[var(--st-success)] text-white">Sent</Badge>
       case 'pending':
-        return <Badge variant="secondary" className="bg-[var(--st-color-warning)] text-black">Pending</Badge>
+        return <Badge variant="secondary" className="bg-[var(--st-warning)] text-black">Pending</Badge>
       case 'failed':
-        return <Badge variant="destructive" className="bg-[var(--st-color-danger)]">Failed</Badge>
+        return <Badge variant="destructive" className="bg-[var(--st-danger)]">Failed</Badge>
     }
   }
 
@@ -102,7 +102,7 @@ export default function MessageDetailPage() {
         
         <div>
           <span className="text-[var(--st-muted)] block mb-2">Message:</span>
-          <div className="bg-[var(--st-surface-muted)] border border-[var(--st-border)] p-4 rounded whitespace-pre-wrap text-[var(--st-fg)]">
+          <div className="bg-[var(--st-surfaceMuted)] border border-[var(--st-border)] p-4 rounded whitespace-pre-wrap text-[var(--st-fg)]">
             {message.body}
           </div>
         </div>
@@ -124,15 +124,15 @@ export default function MessageDetailPage() {
             <div className="text-[var(--st-muted)]">Total</div>
           </div>
           <div className="bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg p-4 text-center">
-            <div className="text-2xl font-bold text-[var(--st-color-success)]">{stats.sent}</div>
+            <div className="text-2xl font-bold text-[var(--st-success)]">{stats.sent}</div>
             <div className="text-[var(--st-muted)]">Sent</div>
           </div>
           <div className="bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg p-4 text-center">
-            <div className="text-2xl font-bold text-[var(--st-color-warning)]">{stats.pending}</div>
+            <div className="text-2xl font-bold text-[var(--st-warning)]">{stats.pending}</div>
             <div className="text-[var(--st-muted)]">Pending</div>
           </div>
           <div className="bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg p-4 text-center">
-            <div className="text-2xl font-bold text-[var(--st-color-danger)]">{stats.failed}</div>
+            <div className="text-2xl font-bold text-[var(--st-danger)]">{stats.failed}</div>
             <div className="text-[var(--st-muted)]">Failed</div>
           </div>
         </div>
@@ -222,7 +222,7 @@ export default function MessageDetailPage() {
                         ? new Date(recipient.deliveredAt).toLocaleString()
                         : '-'}
                     </TableCell>
-                    <TableCell className="text-[var(--st-color-danger)] max-w-[200px] truncate">
+                    <TableCell className="text-[var(--st-danger)] max-w-[200px] truncate">
                       {recipient.errorMessage || '-'}
                     </TableCell>
                   </TableRow>

@@ -203,7 +203,7 @@ export default function InvoiceFormPage() {
                 onChange={(e) => setNewUnitPrice(parseFloat(e.target.value) || 0)}
                 className="bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
               />
-              <Button type="button" onClick={addItem} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+              <Button type="button" onClick={addItem} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
                 Add
               </Button>
             </div>
@@ -280,7 +280,7 @@ export default function InvoiceFormPage() {
         <FormError message={saveError} />
 
         <div className="flex gap-4">
-          <Button type="submit" disabled={createMutation.isPending} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+          <Button type="submit" disabled={createMutation.isPending} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
             {createMutation.isPending ? 'Creating...' : 'Create Invoice'}
           </Button>
           <Button type="button" variant="outline" onClick={() => navigate('/invoices')} className="border-[var(--st-border)] text-[var(--st-fg)]">

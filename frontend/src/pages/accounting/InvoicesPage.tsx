@@ -34,8 +34,8 @@ function formatDate(dateStr: string): string {
 const statusColors: Record<InvoiceStatus, string> = {
   draft: 'bg-[var(--st-border)] text-[var(--st-muted)]',
   sent: 'bg-[var(--st-primary)]/20 text-[var(--st-primary)]',
-  paid: 'bg-[var(--st-color-success)]/20 text-[var(--st-color-success)]',
-  void: 'bg-[var(--st-color-danger)]/20 text-[var(--st-color-danger)]',
+  paid: 'bg-[var(--st-success)]/20 text-[var(--st-success)]',
+  void: 'bg-[var(--st-danger)]/20 text-[var(--st-danger)]',
 }
 
 export default function InvoicesPage() {
@@ -103,7 +103,7 @@ export default function InvoicesPage() {
   }
 
   if (error) {
-    return <div className="p-4 text-[var(--st-color-danger)]">Error loading invoices</div>
+    return <div className="p-4 text-[var(--st-danger)]">Error loading invoices</div>
   }
 
   return (
@@ -120,7 +120,7 @@ export default function InvoicesPage() {
             {isExporting ? 'Exporting...' : 'Export CSV'}
           </Button>
           <Link to="/invoices/new">
-            <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
               Create Invoice
             </Button>
           </Link>

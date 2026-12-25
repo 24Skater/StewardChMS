@@ -30,9 +30,9 @@ function formatDate(dateStr: string): string {
 
 const statusColors: Record<PurchaseOrderStatus, string> = {
   draft: 'bg-[var(--st-border)] text-[var(--st-muted)]',
-  submitted: 'bg-[var(--st-color-warning)]/20 text-[var(--st-color-warning)]',
-  approved: 'bg-[var(--st-color-success)]/20 text-[var(--st-color-success)]',
-  rejected: 'bg-[var(--st-color-danger)]/20 text-[var(--st-color-danger)]',
+  submitted: 'bg-[var(--st-warning)]/20 text-[var(--st-warning)]',
+  approved: 'bg-[var(--st-success)]/20 text-[var(--st-success)]',
+  rejected: 'bg-[var(--st-danger)]/20 text-[var(--st-danger)]',
   closed: 'bg-[var(--st-primary)]/20 text-[var(--st-primary)]',
   void: 'bg-[var(--st-border)] text-[var(--st-muted)]',
 }
@@ -59,7 +59,7 @@ export default function PurchaseOrdersPage() {
   }
 
   if (error) {
-    return <div className="p-4 text-[var(--st-color-danger)]">Error loading purchase orders</div>
+    return <div className="p-4 text-[var(--st-danger)]">Error loading purchase orders</div>
   }
 
   return (
@@ -67,7 +67,7 @@ export default function PurchaseOrdersPage() {
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-bold text-[var(--st-fg)]">Purchase Orders</h1>
         <Link to="/purchase-orders/new">
-          <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+          <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
             Create PO
           </Button>
         </Link>

@@ -283,7 +283,7 @@ export default function OccurrenceDetailPage() {
   if (error || !occurrence) {
     return (
       <div className="container mx-auto py-8 px-4">
-        <div className="bg-[var(--st-color-danger)]/10 text-[var(--st-color-danger)] p-4 rounded border border-[var(--st-color-danger)]/30">
+        <div className="bg-[var(--st-danger)]/10 text-[var(--st-danger)] p-4 rounded border border-[var(--st-danger)]/30">
           Occurrence not found or error loading
         </div>
         <Link to="/events" className="mt-4 inline-block">
@@ -331,7 +331,7 @@ export default function OccurrenceDetailPage() {
         </div>
         <div className="flex gap-2">
           {occurrence.status === 'scheduled' && (
-            <Button variant="destructive" onClick={handleCancelOccurrence} className="bg-[var(--st-color-danger)]">
+            <Button variant="destructive" onClick={handleCancelOccurrence} className="bg-[var(--st-danger)]">
               Cancel Occurrence
             </Button>
           )}
@@ -345,7 +345,7 @@ export default function OccurrenceDetailPage() {
           <Card className="bg-[var(--st-surface)] border-[var(--st-border)]">
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-[var(--st-fg)]">Registrations</CardTitle>
-              <Button size="sm" onClick={() => setShowRegistrationForm(true)} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+              <Button size="sm" onClick={() => setShowRegistrationForm(true)} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
                 Add Registration
               </Button>
             </CardHeader>
@@ -353,7 +353,7 @@ export default function OccurrenceDetailPage() {
               {showRegistrationForm && (
                 <form
                   onSubmit={registrationForm.handleSubmit(handleRegistration)}
-                  className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-surface-muted)]"
+                  className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-surfaceMuted)]"
                 >
                   <div className="space-y-2">
                     <Label className="text-[var(--st-fg)]">Type</Label>
@@ -418,7 +418,7 @@ export default function OccurrenceDetailPage() {
                   </div>
 
                   <div className="flex gap-2">
-                    <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Save</Button>
+                    <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Save</Button>
                     <Button
                       type="button"
                       variant="outline"
@@ -481,7 +481,7 @@ export default function OccurrenceDetailPage() {
           <Card className="bg-[var(--st-surface)] border-[var(--st-border)]">
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-[var(--st-fg)]">Check-ins</CardTitle>
-              <Button size="sm" onClick={() => setShowCheckInForm(true)} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+              <Button size="sm" onClick={() => setShowCheckInForm(true)} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
                 Add Check-in
               </Button>
             </CardHeader>
@@ -489,7 +489,7 @@ export default function OccurrenceDetailPage() {
               {showCheckInForm && (
                 <form
                   onSubmit={checkInForm.handleSubmit(handleCheckIn)}
-                  className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-surface-muted)]"
+                  className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-surfaceMuted)]"
                 >
                   <div className="space-y-2">
                     <Label className="text-[var(--st-fg)]">Type</Label>
@@ -536,7 +536,7 @@ export default function OccurrenceDetailPage() {
                   )}
 
                   <div className="flex gap-2">
-                    <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Check In</Button>
+                    <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Check In</Button>
                     <Button
                       type="button"
                       variant="outline"
@@ -586,7 +586,7 @@ export default function OccurrenceDetailPage() {
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-[var(--st-fg)]">Worship Plan</CardTitle>
             {worshipPlan && (
-              <Button size="sm" onClick={() => setShowWorshipItemForm(true)} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+              <Button size="sm" onClick={() => setShowWorshipItemForm(true)} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
                 Add Item
               </Button>
             )}
@@ -595,14 +595,14 @@ export default function OccurrenceDetailPage() {
             {!worshipPlan ? (
               <div className="text-center py-8">
                 <p className="text-[var(--st-muted)] mb-4">No worship plan created yet</p>
-                <Button onClick={handleCreateWorshipPlan} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Create Worship Plan</Button>
+                <Button onClick={handleCreateWorshipPlan} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Create Worship Plan</Button>
               </div>
             ) : (
               <>
                 {showWorshipItemForm && (
                   <form
                     onSubmit={worshipItemForm.handleSubmit(handleAddWorshipItem)}
-                    className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-surface-muted)]"
+                    className="mb-4 p-4 border border-[var(--st-border)] rounded space-y-4 bg-[var(--st-surfaceMuted)]"
                   >
                     <div className="space-y-2">
                       <Label className="text-[var(--st-fg)]">Type</Label>
@@ -661,7 +661,7 @@ export default function OccurrenceDetailPage() {
                     </div>
 
                     <div className="flex gap-2">
-                      <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Add Item</Button>
+                      <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Add Item</Button>
                       <Button
                         type="button"
                         variant="outline"
@@ -681,7 +681,7 @@ export default function OccurrenceDetailPage() {
                       .map((item, idx) => (
                         <div
                           key={item.id}
-                          className="flex items-center gap-2 p-3 border border-[var(--st-border)] rounded bg-[var(--st-surface-muted)]"
+                          className="flex items-center gap-2 p-3 border border-[var(--st-border)] rounded bg-[var(--st-surfaceMuted)]"
                         >
                           <div className="flex flex-col gap-1">
                             <Button
@@ -722,7 +722,7 @@ export default function OccurrenceDetailPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => handleDeleteWorshipItem(item.id)}
-                            className="text-[var(--st-muted)] hover:text-[var(--st-color-danger)]"
+                            className="text-[var(--st-muted)] hover:text-[var(--st-danger)]"
                           >
                             ×
                           </Button>

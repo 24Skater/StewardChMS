@@ -55,7 +55,7 @@ export default function TemplatesPage() {
   if (error) {
     return (
       <div className="container mx-auto py-8">
-        <div className="text-[var(--st-color-danger)]">Error loading templates</div>
+        <div className="text-[var(--st-danger)]">Error loading templates</div>
       </div>
     )
   }
@@ -69,7 +69,7 @@ export default function TemplatesPage() {
             <Button variant="outline" className="border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]">Back to Messages</Button>
           </Link>
           <Link to="/communications/templates/new">
-            <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Create Template</Button>
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Create Template</Button>
           </Link>
         </div>
       </div>
@@ -129,7 +129,7 @@ export default function TemplatesPage() {
                     </Link>
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button variant="destructive" size="sm" className="bg-[var(--st-color-danger)]">
+                        <Button variant="destructive" size="sm" className="bg-[var(--st-danger)]">
                           Delete
                         </Button>
                       </AlertDialogTrigger>
@@ -142,7 +142,7 @@ export default function TemplatesPage() {
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                           <AlertDialogCancel className="border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]">Cancel</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => handleDelete(template.id)} className="bg-[var(--st-color-danger)]">
+                          <AlertDialogAction onClick={() => handleDelete(template.id)} className="bg-[var(--st-danger)]">
                             Delete
                           </AlertDialogAction>
                         </AlertDialogFooter>

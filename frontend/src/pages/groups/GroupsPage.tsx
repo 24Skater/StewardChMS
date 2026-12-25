@@ -223,7 +223,7 @@ function GroupsPage() {
               }
             }}>
               <DialogTrigger asChild>
-                <Button className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]">
+                <Button className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]">
                   + Add Ministry
                 </Button>
               </DialogTrigger>
@@ -283,7 +283,7 @@ function GroupsPage() {
                     <Button
                       type="submit"
                       disabled={createMinistryMutation.isPending || updateMinistryMutation.isPending}
-                      className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]"
+                      className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]"
                     >
                       {editingMinistry ? 'Update' : 'Create'}
                     </Button>
@@ -379,7 +379,7 @@ function GroupsPage() {
                 }
               }}>
                 <DialogTrigger asChild>
-                  <Button className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]">
+                  <Button className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]">
                     + Add Group
                   </Button>
                 </DialogTrigger>
@@ -492,7 +492,7 @@ function GroupsPage() {
                       <Button
                         type="submit"
                         disabled={createGroupMutation.isPending || updateGroupMutation.isPending}
-                        className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]"
+                        className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]"
                       >
                         {editingGroup ? 'Update' : 'Create'}
                       </Button>

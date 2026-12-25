@@ -102,7 +102,7 @@ export default function ExpensesPage() {
   }
 
   if (error) {
-    return <div className="p-4 text-[var(--st-color-danger)]">Error loading expenses</div>
+    return <div className="p-4 text-[var(--st-danger)]">Error loading expenses</div>
   }
 
   return (
@@ -119,7 +119,7 @@ export default function ExpensesPage() {
             {isExporting ? 'Exporting...' : 'Export CSV'}
           </Button>
           <Link to="/expenses/new">
-            <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
               Add Expense
             </Button>
           </Link>

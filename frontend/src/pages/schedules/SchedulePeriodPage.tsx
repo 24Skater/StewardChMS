@@ -309,7 +309,7 @@ function SchedulePeriodPage() {
             <Button
               onClick={handlePublish}
               disabled={isPending}
-              className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+              className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
             >
               {publishMutation.isPending ? 'Publishing...' : 'Publish Period'}
             </Button>
@@ -415,7 +415,7 @@ function SchedulePeriodPage() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleConfirmPublish}
-              className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+              className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
             >
               Publish
             </AlertDialogAction>
