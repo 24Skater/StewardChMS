@@ -19,6 +19,20 @@ const updateOptInSchema = z.object({
   sms: z.boolean().optional(),
 })
 
+/**
+ * Opted in where nothing is saved. `unsubscribedAt` is the member's own choice
+ * about church-wide email, which staff can see and not change.
+ */
+async function preferencesOf(memberId: string) {
+  const preferences = await prisma.optInPreference.findMany({ where: { memberId } })
+  const of = (channel: MessageChannel) => preferences.find((p) => p.channel === channel)
+  return {
+    email: of('email')?.isOptedIn ?? true,
+    sms: of('sms')?.isOptedIn ?? true,
+    unsubscribedAt: of('email')?.bulkUnsubscribedAt ?? null,
+  }
+}
+
 // ============================================
 // GET /api/members/:id/opt-in - Get member opt-in preferences
 // ============================================
@@ -33,22 +47,7 @@ router.get('/members/:id/opt-in', requireAuth, requirePermission('members.read')
       return
     }
 
-    const preferences = await prisma.optInPreference.findMany({
-      where: { memberId: id },
-    })
-
-    // Build response with defaults (opted in if no preference exists)
-    const result = {
-      email: true,
-      sms: true,
-    }
-
-    for (const pref of preferences) {
-      if (pref.channel === 'email') result.email = pref.isOptedIn
-      if (pref.channel === 'sms') result.sms = pref.isOptedIn
-    }
-
-    res.json(result)
+    res.json(await preferencesOf(id))
   } catch (error) {
     console.error('Get opt-in preferences error:', error)
     res.status(500).json({ error: 'Internal server error' })
@@ -118,22 +117,7 @@ router.put('/members/:id/opt-in', requireAuth, requirePermission('members.write'
       metadata: { changes: parseResult.data },
     })
 
-    // Return updated preferences
-    const preferences = await prisma.optInPreference.findMany({
-      where: { memberId: id },
-    })
-
-    const result = {
-      email: true,
-      sms: true,
-    }
-
-    for (const pref of preferences) {
-      if (pref.channel === 'email') result.email = pref.isOptedIn
-      if (pref.channel === 'sms') result.sms = pref.isOptedIn
-    }
-
-    res.json(result)
+    res.json(await preferencesOf(id))
   } catch (error) {
     console.error('Update opt-in preferences error:', error)
     res.status(500).json({ error: 'Internal server error' })

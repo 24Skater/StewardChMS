@@ -580,6 +580,8 @@ model OptInPreference {
   memberId  String         @map("member_id")
   channel   MessageChannel
   isOptedIn Boolean        @default(true) @map("is_opted_in")
+  // Set by the person, from an email's link: church-wide messages only.
+  bulkUnsubscribedAt DateTime? @map("bulk_unsubscribed_at")
   updatedAt DateTime       @updatedAt @map("updated_at")
 
   // Relations

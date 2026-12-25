@@ -9,6 +9,7 @@ import { resolveOrg } from './middleware/org.js'
 import { requireEntitlement } from './middleware/entitlement.js'
 import internalRouter from './routes/internal.js'
 import healthRouter from './routes/health.js'
+import unsubscribeRouter from './routes/unsubscribe.js'
 import authRouter from './routes/auth.js'
 import ssoRouter from './routes/sso.js'
 import membersRouter from './routes/members.js'
@@ -63,6 +64,9 @@ if (proxyHops > 0) app.set('trust proxy', proxyHops)
 
 // Security middleware
 app.use(helmet())
+// Above CORS, the hostname and the subscription: the page is posted to by mail
+// providers and by forms that send no usable origin, and its link names the church.
+app.use('/public/unsubscribe', unsubscribeRouter)
 // Each church's browser origin is its own tenant host, so the allowed set is
 // open-ended and has to be matched by shape. A self-hosted install still gets
 // exactly the single CORS_ORIGIN it always had.

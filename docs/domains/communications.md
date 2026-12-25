@@ -112,6 +112,7 @@ try gets through, even if other tries fail in between. 409 when there is nobody 
 ```
 
 Missing preferences default to opted-in (true). A PUT only needs to include channels being changed.
+The GET and PUT responses also carry `unsubscribedAt` (see [Unsubscribing](#unsubscribing)), which no PUT changes.
 
 ---
 
@@ -196,6 +197,26 @@ PUT /api/members/:id/opt-in
 
 ---
 
+## Unsubscribing
+
+Every church-wide email (a message from Communications, including Send again) ends with the reader's own link to
+`/public/unsubscribe/<token>`. Schedule notices and reminders have no link and still go to someone who unsubscribed.
+
+- The token names the church and the member, signed with a key derived from `JWT_SECRET`. It holds no address and
+  does not expire. Changing `JWT_SECRET` stops every link already sent from working.
+- Opening the link shows a page with a button and changes nothing, because mail scanners open links. The button
+  unsubscribes without sign-in, also for a read-only or unpaid church. The same page offers **Subscribe again**.
+  The page needs no JavaScript.
+- On an `https` address the email also carries `List-Unsubscribe` and `List-Unsubscribe-Post`, so a mail program
+  can offer one-click unsubscribing (RFC 8058).
+- The choice is stored in `opt_in_preferences.bulk_unsubscribed_at`. Staff see it on the member and on messages
+  they received, and cannot change it. Unsubscribed members are left out of new messages, and checked again as
+  each one is sent.
+- The link starts with the church's own address on a hosted install, otherwise with `CORS_ORIGIN`. If that is
+  unset or is `localhost`, messages go out without a link, and the server log and Admin Settings > Email say so.
+
+---
+
 ## Sending
 
 `backend/src/lib/mail.ts` is the only place email is sent. Messages are plain text. A send gives up after
@@ -230,5 +251,7 @@ tried again until it changes or the server restarts.
 | `backend/src/routes/messages.ts` | Message compose, list, recipients, stats |
 | `backend/src/routes/message-templates.ts` | Template CRUD |
 | `backend/src/routes/opt-in.ts` | Per-member per-channel opt-in read/update |
+| `backend/src/routes/unsubscribe.ts` | The page behind the unsubscribe link |
+| `backend/src/lib/unsubscribe.ts` | Signs and reads the link |
 | `backend/src/lib/mail.ts` | SMTP sending and configuration |
 | `backend/src/lib/schedule-mail.ts` | Serving notices and reminders |

@@ -952,6 +952,8 @@ export interface CreateMessageData {
 
 export interface MessageRecipient {
   id: string
+  /** Set if this member has since unsubscribed from church-wide email. */
+  unsubscribedAt: string | null
   messageId: string
   memberId: string | null
   guestContact: {
@@ -1045,13 +1047,15 @@ export async function resendMessage(
 export interface MemberOptInPreferences {
   email: boolean
   sms: boolean
+  /** When they unsubscribed from church-wide email themselves. Read only. */
+  unsubscribedAt: string | null
 }
 
 export async function getMemberOptIn(memberId: string): Promise<MemberOptInPreferences> {
   return apiRequest<MemberOptInPreferences>(`/members/${memberId}/opt-in`)
 }
 
-export async function updateMemberOptIn(memberId: string, data: Partial<MemberOptInPreferences>): Promise<MemberOptInPreferences> {
+export async function updateMemberOptIn(memberId: string, data: Partial<Pick<MemberOptInPreferences, 'email' | 'sms'>>): Promise<MemberOptInPreferences> {
   return apiRequest<MemberOptInPreferences>(`/members/${memberId}/opt-in`, {
     method: 'PUT',
     body: data,

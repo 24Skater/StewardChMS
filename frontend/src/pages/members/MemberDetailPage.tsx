@@ -113,6 +113,12 @@ function MemberDetailPage() {
                   Send email to this person
                 </label>
               )}
+              {optIn?.unsubscribedAt && (
+                <p className="mt-1 text-sm text-[var(--st-fg)]">
+                  Unsubscribed from church-wide email on {new Date(optIn.unsubscribedAt).toLocaleDateString()}. Schedule
+                  notices still go, and only they can subscribe again, from the link in an earlier email.
+                </p>
+              )}
               {optInMutation.error && (
                 <p role="alert" className="mt-1 text-sm text-[var(--st-danger)]">
                   {optInMutation.error.message}

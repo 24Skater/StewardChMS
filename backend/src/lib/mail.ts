@@ -10,7 +10,7 @@
 import nodemailer from 'nodemailer'
 import prisma from './prisma.js'
 import { currentOrg } from './org-context.js'
-import { rootDomain } from './platform-domain.js'
+import { publicAddress, rootDomain } from './platform-domain.js'
 
 export const EMAIL_NOT_SET_UP =
   'Email is not set up, so nothing was sent. An administrator can set it up in Admin Settings, under Email.'
@@ -22,6 +22,8 @@ export interface Mail {
   to: string
   subject: string
   text: string
+  /** Set for church-wide mail on https, for the mail program's own unsubscribe button. */
+  unsubscribeUrl?: string
 }
 
 /**
@@ -136,6 +138,8 @@ export function emailProblem(): string | null {
 export function warnIncompleteEmail(): void {
   const problem = emailProblem()
   if (problem) console.warn(`[email] ${problem}`)
+  // A church's own host is always known on the platform, so this is a self-hosted setting.
+  if (!publicAddress('')) console.warn('[email] CORS_ORIGIN is not a public address, so messages have no unsubscribe link.')
 }
 
 export async function emailSource(): Promise<'environment' | 'settings' | 'none'> {
@@ -259,6 +263,13 @@ function openSession(account: Account, answerBy: number) {
           to: mail.to,
           subject: oneLine(mail.subject),
           text: mail.text,
+          // RFC 8058. Prepared, so that the long address is not folded or re-encoded.
+          ...(mail.unsubscribeUrl && {
+            headers: {
+              'List-Unsubscribe': { prepared: true, value: `<${mail.unsubscribeUrl}>` },
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            },
+          }),
         }),
         deadline,
       ])

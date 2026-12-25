@@ -192,6 +192,11 @@ export default function MessageDetailPage() {
                       ) : (
                         <span className="text-[var(--st-muted)]">Guest</span>
                       )}
+                      {recipient.unsubscribedAt && (
+                        <p className="text-xs text-[var(--st-muted)]">
+                          Unsubscribed from church-wide email, {new Date(recipient.unsubscribedAt).toLocaleDateString()}
+                        </p>
+                      )}
                     </TableCell>
                     <TableCell className="text-[var(--st-muted)]">
                       {message.channel === 'email'

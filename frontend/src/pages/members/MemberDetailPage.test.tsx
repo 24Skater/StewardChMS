@@ -5,6 +5,7 @@ import MemberDetailPage from './MemberDetailPage'
 
 let permissions = ['members.read', 'members.write']
 const save = vi.fn()
+let unsubscribedAt: string | null = null
 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { permissions } }) }))
 vi.mock('@/hooks/useMembers', () => ({
@@ -16,7 +17,7 @@ vi.mock('@/hooks/useMembers', () => ({
   useDeleteMember: () => ({ mutateAsync: vi.fn() }),
 }))
 vi.mock('@/hooks/useCommunications', () => ({
-  useMemberOptIn: () => ({ data: { email: true, sms: true } }),
+  useMemberOptIn: () => ({ data: { email: true, sms: true, unsubscribedAt } }),
   useUpdateMemberOptIn: () => ({ mutate: save, isPending: false, error: null }),
 }))
 
@@ -34,6 +35,14 @@ describe('MemberDetailPage email switch', () => {
     expect(box()).toBeChecked()
     fireEvent.click(box())
     expect(save).toHaveBeenCalledWith({ memberId: 'm1', data: { email: false } })
+  })
+
+  it('says when this person unsubscribed themselves, and offers no way to undo it', () => {
+    unsubscribedAt = '2027-01-03T12:00:00.000Z'
+    show()
+    expect(screen.getByText(/Unsubscribed from church-wide email on/)).toHaveTextContent(/only they can subscribe again/)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    unsubscribedAt = null
   })
 
   it('cannot be changed without permission to edit members', () => {

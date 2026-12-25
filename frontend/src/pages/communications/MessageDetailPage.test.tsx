@@ -8,6 +8,7 @@ import { ApiClientError } from '../../lib/api'
 const mutate = vi.fn()
 let stats = { total: 0, sent: 0, pending: 0, failed: 0, unknown: 0, cannotEmail: 0 }
 let resend: object
+let recipients: object[] = []
 
 let channel = 'email'
 let permissions = ['communications.view', 'communications.send']
@@ -19,7 +20,7 @@ vi.mock('../../hooks/useCommunications', () => ({
     isLoading: false,
   }),
   useMessageStats: () => ({ data: stats }),
-  useMessageRecipients: () => ({ data: { recipients: [], totalPages: 1 }, isLoading: false }),
+  useMessageRecipients: () => ({ data: { recipients, totalPages: 1 }, isLoading: false }),
   useResendMessage: () => resend,
 }))
 
@@ -67,6 +68,14 @@ describe('sending again from a message', () => {
     expect(button()).toHaveTextContent('Send again to 3 people')
     await userEvent.click(button()!)
     expect(mutate).toHaveBeenCalledWith(true)
+  })
+
+  it('marks a recipient who has since unsubscribed', () => {
+    const member = { id: 'p1', firstName: 'Ann', lastName: 'Lee', email: 'ann@example.org', phone: null }
+    recipients = [{ id: 'r1', member, deliveryStatus: 'sent', unsubscribedAt: '2027-01-04T12:00:00.000Z' }]
+    renderPage(0, 0)
+    expect(screen.getByText(/Unsubscribed from church-wide email/)).toBeInTheDocument()
+    recipients = []
   })
 
   it('does not count those who cannot be emailed', () => {

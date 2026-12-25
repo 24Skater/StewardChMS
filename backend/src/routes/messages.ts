@@ -7,7 +7,7 @@ import { EMAIL_NOT_SET_UP, SMS_UNAVAILABLE, canSendEmail } from '../lib/mail.js'
 import { deliverMessage } from '../lib/message-delivery.js'
 import { isUnknownResult } from '../lib/pending-mail.js'
 import { createAuditLog } from '../lib/audit.js'
-import { canBeEmailed, emailReach } from '../lib/email-reach.js'
+import { canBeEmailed, emailReach, unsubscribedAt } from '../lib/email-reach.js'
 
 // Transaction client type for Prisma $transaction callbacks
 type TransactionClient = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">
@@ -122,16 +122,18 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
     // Get members based on target
     const members = await prisma.member.findMany({
       where: memberWhere,
-      select: { id: true, email: true },
+      select: { id: true, ...emailReach },
     })
 
     // Filter members based on contact info availability
-    const validMembers = members.filter((m: { email: string | null }) => !!m.email)
+    const validMembers = members.filter((m) => m.email && !unsubscribedAt(m))
 
     if (validMembers.length === 0) {
       res.status(400).json({
         error: 'No recipients',
-        message: `No members found with ${channel} contact information`,
+        message: members.some(unsubscribedAt)
+          ? 'Nobody chosen can be sent this: they have unsubscribed from church-wide emails, or have no email address.'
+          : `No members found with ${channel} contact information`,
       })
       return
     }
@@ -208,7 +210,7 @@ async function sortFailed(messageId: string) {
     select: { id: true, errorMessage: true, guestContact: true, member: { select: emailReach } },
   })
   const reachable = failed.filter((r) =>
-    r.member ? canBeEmailed(r.member) : Boolean((r.guestContact as { email?: string } | null)?.email)
+    r.member ? canBeEmailed(r.member) && !unsubscribedAt(r.member) : Boolean((r.guestContact as { email?: string } | null)?.email)
   )
   return {
     reachable,
@@ -236,7 +238,7 @@ async function requeueFailed(messageId: string, includeUnknown: boolean) {
 function nothingToSend(unknown: number, cannotEmail: number): string {
   if (unknown) return 'The only people left may already have this message. To send to them anyway, tick the box first.'
   if (cannotEmail) {
-    return 'Nothing to send again: those who did not get it cannot be emailed now. They have no email address, have turned email off, or are marked inactive.'
+    return 'Nothing to send again: those who did not get it cannot be emailed now. They have no email address, have turned email off or unsubscribed, or are marked inactive.'
   }
   return 'Nothing to send again: nobody is marked as failed.'
 }
@@ -402,6 +404,7 @@ router.get('/:id/recipients', requireAuth, requirePermission('communications.vie
               lastName: true,
               email: true,
               phone: true,
+              optInPreferences: emailReach.optInPreferences,
             },
           },
         },
@@ -420,7 +423,14 @@ router.get('/:id/recipients', requireAuth, requirePermission('communications.vie
         deliveredAt: r.deliveredAt?.toISOString() || null,
         // While it is pending this holds a run's own marker, not an error.
         errorMessage: r.deliveryStatus === 'pending' ? null : r.errorMessage,
-        member: r.member,
+        member: r.member && {
+          id: r.member.id,
+          firstName: r.member.firstName,
+          lastName: r.member.lastName,
+          email: r.member.email,
+          phone: r.member.phone,
+        },
+        unsubscribedAt: r.member ? unsubscribedAt(r.member) : null,
       })),
       total,
       page,

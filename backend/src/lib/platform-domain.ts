@@ -61,6 +61,23 @@ export function appBaseUrl(slug: string): string {
 }
 
 /**
+ * The address people open the app at, for a link that must work from their own
+ * device: the church's host on the platform, otherwise the first CORS_ORIGIN.
+ * Null when that is unset or only means "this machine".
+ */
+export function publicAddress(slug: string): string | null {
+  const own = tenantUrl(slug)
+  if (own) return own
+  try {
+    const url = new URL((process.env.CORS_ORIGIN ?? '').split(',')[0].trim())
+    const local = /^(localhost|127(\.\d+){3}|\[::1\]|0\.0\.0\.0)$|\.localhost$/.test(url.hostname)
+    return (url.protocol === 'http:' || url.protocol === 'https:') && !local ? url.origin : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * The organization slug in a Host header, or null.
  *
  * Ports are stripped, case is ignored, and anything that is not exactly

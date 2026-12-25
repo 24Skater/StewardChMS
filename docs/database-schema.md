@@ -766,6 +766,7 @@ Table is `message_templates`.
 | `memberId` | `String` | No | FK to Member; column `member_id` |
 | `channel` | `MessageChannel` | No | `email` / `sms` |
 | `isOptedIn` | `Boolean` | No | `true` = opted in; `false` = opted out; default `true`; column `is_opted_in` |
+| `bulkUnsubscribedAt` | `DateTime` | Yes | Set when the person unsubscribed from church-wide email by the link in one; column `bulk_unsubscribed_at` |
 | `updatedAt` | `DateTime` | No | Last preference change timestamp; column `updated_at` |
 
 **Relations:** `member` (cascade on delete).

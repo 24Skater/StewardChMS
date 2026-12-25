@@ -3,7 +3,7 @@ import jwt, { SignOptions } from 'jsonwebtoken'
 import { generateJti, isTokenBlacklisted, blacklistToken } from './security.js'
 
 const SALT_ROUNDS = 12
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production'
+export const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production'
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d'
 
 // ============================================

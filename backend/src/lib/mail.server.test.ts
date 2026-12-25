@@ -65,7 +65,7 @@ interface Script {
 }
 
 async function fakeServer(script: Script = {}) {
-  const seen = { connections: 0, commands: [] as string[], messages: 0 }
+  const seen = { connections: 0, commands: [] as string[], messages: 0, body: [] as string[] }
   const server = net.createServer((socket) => {
     const connection = ++seen.connections
     if (script.hangUpBeforeGreeting) return void socket.end()
@@ -79,7 +79,7 @@ async function fakeServer(script: Script = {}) {
     }
     const onLine = (line: string) => {
       if (inBody) {
-        if (line !== '.') return
+        if (line !== '.') return void seen.body.push(line)
         inBody = false
         seen.messages += 1
         if (!dropped('BODY')) setTimeout(() => reply('250 queued'), script.bodyDelayMs ?? 0)
@@ -127,6 +127,17 @@ describe('a password needs encryption', () => {
     const fake = await fakeServer()
     expect(await sendEmail(mail)).toEqual({ sent: true })
     expect(fake.seen.messages).toBe(1)
+    fake.close()
+  })
+})
+
+describe('the unsubscribe headers', () => {
+  it('go out as written, with the address neither folded nor encoded', async () => {
+    const fake = await fakeServer()
+    const unsubscribeUrl = `https://church.example.org/public/unsubscribe/${'a1.'.repeat(30)}`
+    expect(await sendEmail({ ...mail, unsubscribeUrl })).toEqual({ sent: true })
+    expect(fake.seen.body).toContain(`List-Unsubscribe: <${unsubscribeUrl}>`)
+    expect(fake.seen.body).toContain('List-Unsubscribe-Post: List-Unsubscribe=One-Click')
     fake.close()
   })
 })

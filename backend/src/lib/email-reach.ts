@@ -2,7 +2,7 @@
 export const emailReach = {
   email: true,
   status: true,
-  optInPreferences: { where: { channel: 'email' as const }, select: { isOptedIn: true } },
+  optInPreferences: { where: { channel: 'email' as const }, select: { isOptedIn: true, bulkUnsubscribedAt: true } },
 }
 
 /**
@@ -16,3 +16,7 @@ export const canBeEmailed = (member: {
   optInPreferences: { isOptedIn: boolean }[]
 }): boolean =>
   Boolean(member.email) && member.status !== 'inactive' && member.optInPreferences[0]?.isOptedIn !== false
+
+/** Asked for no more church-wide messages. Notices about their own dates still go. */
+export const unsubscribedAt = (member: { optInPreferences: { bulkUnsubscribedAt: Date | null }[] }) =>
+  member.optInPreferences[0]?.bulkUnsubscribedAt ?? null
