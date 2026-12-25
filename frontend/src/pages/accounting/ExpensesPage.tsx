@@ -34,6 +34,7 @@ function formatDate(dateStr: string): string {
 
 export default function ExpensesPage() {
   const [exportError, setExportError] = useState('')
+  const [deleteError, setDeleteError] = useState('')
   const [page, setPage] = useState(1)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -97,7 +98,13 @@ export default function ExpensesPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this expense?')) {
-      await deleteMutation.mutateAsync(id)
+      setDeleteError('')
+      try {
+        await deleteMutation.mutateAsync(id)
+      } catch (error) {
+        console.error('Failed to delete expense:', error)
+        setDeleteError(failureMessage(error, 'Could not delete the expense. Try again.'))
+      }
     }
   }
 
@@ -127,6 +134,7 @@ export default function ExpensesPage() {
       </div>
 
       <FormError message={exportError} />
+      <FormError message={deleteError} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4 p-4 bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg">
