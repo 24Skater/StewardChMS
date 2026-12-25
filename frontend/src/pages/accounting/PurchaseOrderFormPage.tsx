@@ -100,7 +100,7 @@ export default function PurchaseOrderFormPage() {
       <h1 className="text-2xl font-bold mb-6">Create Purchase Order</h1>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
             <Label>Vendor</Label>
             <Select value={vendorId} onValueChange={setVendorId}>
@@ -146,8 +146,8 @@ export default function PurchaseOrderFormPage() {
           <h2 className="text-lg font-semibold mb-4">Line Items</h2>
           
           {/* Add Item Form */}
-          <div className="grid grid-cols-4 gap-2 mb-4">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 gap-2 mb-4 sm:grid-cols-4">
+            <div className="sm:col-span-2">
               <Input
                 placeholder="Description"
                 value={newDescription}

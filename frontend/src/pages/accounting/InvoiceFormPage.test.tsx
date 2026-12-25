@@ -236,3 +236,13 @@ describe('Invoice calculation logic', () => {
     expect(lineTotal).toBe(10000000) // $100,000.00
   })
 })
+
+describe('InvoiceFormPage at 320px', () => {
+  it('stacks every form grid into one column so nothing is squeezed', () => {
+    const { container } = renderWithProviders(<InvoiceFormPage />)
+
+    const grids = container.querySelectorAll('form .grid')
+    expect(grids.length).toBeGreaterThan(0)
+    grids.forEach((grid) => expect(grid).toHaveClass('grid-cols-1'))
+  })
+})
