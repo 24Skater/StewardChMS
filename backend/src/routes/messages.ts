@@ -201,10 +201,6 @@ router.post('/', requireAuth, requirePermission('communications.send'), async (r
 
 const resendSchema = z.object({ includeUnknown: z.boolean().optional() })
 
-/**
- * Puts the failed recipients back in the queue and says whose they are. Only
- * those still failed are moved, so a second press finds nothing to move.
- */
 /** Those a message did not reach, leaving out whoever cannot be emailed as things stand now. */
 async function sortFailed(messageId: string) {
   const failed = await prisma.messageRecipient.findMany({
@@ -221,6 +217,10 @@ async function sortFailed(messageId: string) {
   }
 }
 
+/**
+ * Puts the failed recipients back in the queue and says whose they are. Only
+ * those still failed are moved, so a second press finds nothing to move.
+ */
 async function requeueFailed(messageId: string, includeUnknown: boolean) {
   const { reachable, unknown, cannotEmail } = await sortFailed(messageId)
   const ids = reachable.filter((r) => includeUnknown || !isUnknownResult(r.errorMessage)).map((r) => r.id)

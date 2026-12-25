@@ -5,7 +5,7 @@ import { MAY_HAVE_ARRIVED } from './mail.js'
 export const SENDING = 'Sending'
 
 const NOT_SENT = 'Sending was interrupted before this was sent.'
-const CUT_OFF = `The server stopped while sending this, so it ${MAY_HAVE_ARRIVED}.`
+const CUT_OFF = `Sending was interrupted while this was going out, so it ${MAY_HAVE_ARRIVED}.`
 // What earlier versions wrote for everyone, including the one they were sending.
 const OLD_RESTART = 'The server restarted before this was sent.'
 

@@ -531,7 +531,11 @@ describe('a claim on a notice that did not go', () => {
   withDb('is reported, not looped on, when the database stays away', async () => {
     const { slotDate, assignment } = await one()
     const spy = databaseAway(100)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     await expect(emailOnce(refuse, slotDate, assignment, 'notifiedAt')).rejects.toThrow('database away')
     expect(spy.mock.calls.length).toBeLessThan(6)
+    expect(log).toHaveBeenCalledWith(
+      `Assignment ${assignment.id}: the person was not told, but it still reads as told.`
+    )
   })
 })
