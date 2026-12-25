@@ -64,9 +64,9 @@ function MemberDetailPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold text-[var(--st-fg)]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="min-w-0 break-words text-3xl font-bold text-[var(--st-fg)]">
               {member.firstName} {member.lastName}
             </h1>
             {getStatusBadge(member.status)}
