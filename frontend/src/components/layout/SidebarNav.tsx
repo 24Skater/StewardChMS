@@ -85,7 +85,7 @@ export function SidebarNav({ expanded, onNavigate }: SidebarNavProps) {
 
   return (
     <>
-      {/* Logo */}
+      {/* Logo — gold mark on dark navy */}
       <div className="p-4 border-b border-[var(--st-sidebar-border)]">
         <Link to="/dashboard" className="flex items-center gap-3" onClick={onNavigate}>
           <img

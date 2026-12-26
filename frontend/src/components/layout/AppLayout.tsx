@@ -18,7 +18,7 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen bg-[var(--st-bg)] flex">
-      {/* Sidebar */}
+      {/* Sidebar — always dark navy regardless of app theme */}
       <aside
         className={`${sidebarOpen ? 'w-64' : 'w-20'} transition-all duration-300 border-r border-[var(--st-sidebar-border)] bg-[var(--st-sidebar-bg)] flex flex-col fixed h-full z-40 max-md:hidden`}
       >
