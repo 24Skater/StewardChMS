@@ -168,7 +168,7 @@ export default function KidsCheckinPage() {
         <Card className="bg-[var(--st-surface)] border-[var(--st-border)]">
           <CardHeader className="pb-2">
             <CardDescription className="text-[var(--st-muted)]">Currently Here</CardDescription>
-            <CardTitle className="text-3xl text-[var(--st-color-success)]">{stats?.currentlyCheckedIn ?? 0}</CardTitle>
+            <CardTitle className="text-3xl text-[var(--st-success)]">{stats?.currentlyCheckedIn ?? 0}</CardTitle>
           </CardHeader>
         </Card>
         <Card className="bg-[var(--st-surface)] border-[var(--st-border)]">
@@ -236,7 +236,7 @@ export default function KidsCheckinPage() {
                 {selectedChild && (
                   <div className="space-y-4">
                     {/* Child Info Card */}
-                    <div className="p-4 bg-[var(--st-surface-muted)] border border-[var(--st-border)] rounded-lg space-y-2">
+                    <div className="p-4 bg-[var(--st-bg)] border border-[var(--st-border)] rounded-lg space-y-2">
                       <div className="font-medium text-[var(--st-fg)]">
                         {selectedChild.firstName} {selectedChild.lastName}
                       </div>
@@ -246,12 +246,12 @@ export default function KidsCheckinPage() {
                         </div>
                       )}
                       {selectedChild.allergies && (
-                        <div className="text-sm text-[var(--st-color-danger)]">
+                        <div className="text-sm text-[var(--st-danger)]">
                           Allergies: {selectedChild.allergies}
                         </div>
                       )}
                       {selectedChild.medicalNotes && (
-                        <div className="text-sm text-[var(--st-color-warning)]">
+                        <div className="text-sm text-[var(--st-warning)]">
                           Medical: {selectedChild.medicalNotes}
                         </div>
                       )}
@@ -277,13 +277,13 @@ export default function KidsCheckinPage() {
                     <Button
                       onClick={handleCheckIn}
                       disabled={checkInMutation.isPending}
-                      className="w-full bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+                      className="w-full bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                     >
                       {checkInMutation.isPending ? 'Checking In...' : 'Check In & Print Label'}
                     </Button>
 
                     {checkInMutation.isError && (
-                      <p className="text-sm text-[var(--st-color-danger)]">
+                      <p className="text-sm text-[var(--st-danger)]">
                         {(checkInMutation.error as Error).message || 'Check-in failed'}
                       </p>
                     )}
@@ -312,20 +312,20 @@ export default function KidsCheckinPage() {
               <Button
                 onClick={handleCheckOutByCode}
                 disabled={!checkoutCode || checkOutByCodeMutation.isPending}
-                className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+                className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
               >
                 {checkOutByCodeMutation.isPending ? 'Processing...' : 'Check Out'}
               </Button>
             </div>
 
             {checkOutByCodeMutation.isError && (
-              <p className="text-sm text-[var(--st-color-danger)]">
+              <p className="text-sm text-[var(--st-danger)]">
                 {(checkOutByCodeMutation.error as Error).message || 'Invalid security code'}
               </p>
             )}
 
             {checkOutByCodeMutation.isSuccess && (
-              <p className="text-sm text-[var(--st-color-success)]">✓ Check-out successful!</p>
+              <p className="text-sm text-[var(--st-success)]">✓ Check-out successful!</p>
             )}
           </CardContent>
         </Card>
@@ -366,7 +366,7 @@ export default function KidsCheckinPage() {
                     </TableCell>
                     <TableCell className="text-[var(--st-fg)]">{ci.occurrence.event.title}</TableCell>
                     <TableCell>
-                      <code className="bg-[var(--st-surface-muted)] px-2 py-1 rounded font-mono text-[var(--st-fg)]">
+                      <code className="bg-[var(--st-surfaceMuted)] px-2 py-1 rounded font-mono text-[var(--st-fg)]">
                         {ci.member.securityCode}
                       </code>
                     </TableCell>
@@ -378,12 +378,12 @@ export default function KidsCheckinPage() {
                     </TableCell>
                     <TableCell>
                       {ci.member.allergies && (
-                        <Badge variant="destructive" className="mr-1 bg-[var(--st-color-danger)] text-white">
+                        <Badge variant="destructive" className="mr-1 bg-[var(--st-danger)] text-white">
                           Allergies
                         </Badge>
                       )}
                       {ci.member.medicalNotes && (
-                        <Badge variant="secondary" className="bg-[var(--st-color-warning)] text-black">Medical</Badge>
+                        <Badge variant="secondary" className="bg-[var(--st-warning)] text-black">Medical</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
@@ -421,7 +421,7 @@ export default function KidsCheckinPage() {
             <Button variant="outline" onClick={() => setShowLabelDialog(false)} className="border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]">
               Close
             </Button>
-            <Button onClick={() => handlePrint()} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Print Label</Button>
+            <Button onClick={() => handlePrint()} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Print Label</Button>
           </div>
         </DialogContent>
       </Dialog>

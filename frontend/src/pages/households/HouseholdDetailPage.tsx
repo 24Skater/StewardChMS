@@ -21,6 +21,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { RelationshipType } from '@/lib/api'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function HouseholdDetailPage() {
   const { id } = useParams()
@@ -28,6 +30,7 @@ function HouseholdDetailPage() {
   const { data: household, isLoading, error } = useHousehold(id || '')
   const { data: membersData } = useMembers({ limit: 100 })
   const deleteMutation = useDeleteHousehold()
+  const { deleteError, runDelete } = useDeleteAction()
   const updateMutation = useUpdateHousehold()
   const linkMutation = useLinkMemberToHousehold()
   const unlinkMutation = useUnlinkMemberFromHousehold()
@@ -41,8 +44,8 @@ function HouseholdDetailPage() {
   const handleDelete = async () => {
     if (!household) return
     if (window.confirm('Are you sure you want to delete this household?')) {
-      await deleteMutation.mutateAsync(household.id)
-      navigate('/members')
+      const isDeleted = await runDelete(() => deleteMutation.mutateAsync(household.id), 'Could not delete the household. Try again.')
+      if (isDeleted) navigate('/members')
     }
   }
 
@@ -66,7 +69,10 @@ function HouseholdDetailPage() {
   const handleUnlinkMember = async (memberId: string, memberName: string) => {
     if (!household) return
     if (window.confirm(`Remove ${memberName} from this household?`)) {
-      await unlinkMutation.mutateAsync({ householdId: household.id, memberId })
+      await runDelete(
+        () => unlinkMutation.mutateAsync({ householdId: household.id, memberId }),
+        'Could not remove the member from the household. Try again.'
+      )
     }
   }
 
@@ -170,6 +176,8 @@ function HouseholdDetailPage() {
         </Button>
       </div>
 
+      <FormError message={deleteError} />
+
       {/* Members */}
       <Card className="border-[var(--st-border)] bg-[var(--st-surface)]/50">
         <CardHeader className="flex flex-row items-center justify-between">
@@ -177,7 +185,7 @@ function HouseholdDetailPage() {
           <Button
             size="sm"
             onClick={() => setShowAddMember(!showAddMember)}
-            className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+            className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
           >
             {showAddMember ? 'Cancel' : 'Add Member'}
           </Button>
@@ -223,7 +231,7 @@ function HouseholdDetailPage() {
                   <Button
                     onClick={handleLinkMember}
                     disabled={!selectedMemberId || linkMutation.isPending}
-                    className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]"
+                    className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                   >
                     Add to Household
                   </Button>

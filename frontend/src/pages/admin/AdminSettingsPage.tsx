@@ -402,7 +402,7 @@ function AdminSettingsPage() {
                 <Button
                   type="submit"
                   disabled={bulkUpdateMutation.isPending}
-                  className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]"
+                  className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]"
                 >
                   {bulkUpdateMutation.isPending ? 'Saving...' : 'Save Changes'}
                 </Button>
@@ -475,7 +475,7 @@ function AdminSettingsPage() {
                 <Button
                   type="submit"
                   disabled={bulkUpdateMutation.isPending}
-                  className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]"
+                  className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]"
                 >
                   {bulkUpdateMutation.isPending ? 'Saving...' : 'Save Changes'}
                 </Button>
@@ -607,7 +607,7 @@ function AdminSettingsPage() {
                 <Button
                   type="submit"
                   disabled={bulkUpdateMutation.isPending}
-                  className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]"
+                  className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]"
                 >
                   {bulkUpdateMutation.isPending ? 'Saving...' : 'Save Changes'}
                 </Button>
@@ -684,7 +684,7 @@ function AdminSettingsPage() {
                 <Button
                   type="submit"
                   disabled={bulkUpdateMutation.isPending}
-                  className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]"
+                  className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]"
                 >
                   {bulkUpdateMutation.isPending ? 'Saving...' : 'Save Changes'}
                 </Button>

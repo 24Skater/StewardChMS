@@ -105,7 +105,7 @@ export default function TemplateFormPage() {
             className="bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
           />
           {errors.name && (
-            <p className="text-sm text-[var(--st-color-danger)]">{errors.name.message}</p>
+            <p className="text-sm text-[var(--st-danger)]">{errors.name.message}</p>
           )}
         </div>
 
@@ -127,7 +127,7 @@ export default function TemplateFormPage() {
             Text messages are not available because this app has no text message service. Use email instead.
           </p>
           {errors.channel && (
-            <p className="text-sm text-[var(--st-color-danger)]">{errors.channel.message}</p>
+            <p className="text-sm text-[var(--st-danger)]">{errors.channel.message}</p>
           )}
         </div>
 
@@ -141,7 +141,7 @@ export default function TemplateFormPage() {
               className="bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
             />
             {errors.subject && (
-              <p className="text-sm text-[var(--st-color-danger)]">{errors.subject.message}</p>
+              <p className="text-sm text-[var(--st-danger)]">{errors.subject.message}</p>
             )}
           </div>
         )}
@@ -156,7 +156,7 @@ export default function TemplateFormPage() {
             className="bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
           />
           {errors.body && (
-            <p className="text-sm text-[var(--st-color-danger)]">{errors.body.message}</p>
+            <p className="text-sm text-[var(--st-danger)]">{errors.body.message}</p>
           )}
           <p className="text-sm text-[var(--st-muted)]">
             Available variables: {'{{firstName}}'}, {'{{lastName}}'}, {'{{email}}'}
@@ -164,7 +164,7 @@ export default function TemplateFormPage() {
         </div>
 
         <div className="flex gap-4">
-          <Button type="submit" disabled={isSubmitting} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+          <Button type="submit" disabled={isSubmitting} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
             {isSubmitting ? 'Saving...' : isEditing ? 'Update Template' : 'Create Template'}
           </Button>
           <Button

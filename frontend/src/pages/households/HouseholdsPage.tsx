@@ -28,11 +28,14 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { downloadCSV, generateExportFilename, formatDate } from '@/lib/csv'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function HouseholdsPage() {
   const { data, isLoading, error } = useHouseholds()
   const createMutation = useCreateHousehold()
   const deleteMutation = useDeleteHousehold()
+  const { deleteError, runDelete } = useDeleteAction()
 
   const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [newHouseholdName, setNewHouseholdName] = useState('')
@@ -81,11 +84,7 @@ function HouseholdsPage() {
 
   const handleDelete = async (id: string, name: string | null) => {
     if (window.confirm(`Are you sure you want to delete the household "${name || 'Unnamed'}"? This will NOT delete the members, only the household grouping.`)) {
-      try {
-        await deleteMutation.mutateAsync(id)
-      } catch (error) {
-        console.error('Failed to delete household:', error)
-      }
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the household. Try again.')
     }
   }
 
@@ -94,9 +93,9 @@ function HouseholdsPage() {
       case 'parent':
         return <Badge className="bg-[var(--st-primary)]/20 text-[var(--st-primary)] border-0">Parent</Badge>
       case 'spouse':
-        return <Badge className="bg-[var(--st-color-success)]/20 text-[var(--st-color-success)] border-0">Spouse</Badge>
+        return <Badge className="bg-[var(--st-success)]/20 text-[var(--st-success)] border-0">Spouse</Badge>
       case 'child':
-        return <Badge className="bg-[var(--st-color-warning)]/20 text-[var(--st-color-warning)] border-0">Child</Badge>
+        return <Badge className="bg-[var(--st-warning)]/20 text-[var(--st-warning)] border-0">Child</Badge>
       default:
         return <Badge className="bg-[var(--st-muted)]/20 text-[var(--st-muted)] border-0">Other</Badge>
     }
@@ -130,7 +129,7 @@ function HouseholdsPage() {
     return (
       <div className="flex items-center justify-center py-12">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-[var(--st-color-danger)]">Error loading households</h1>
+          <h1 className="text-2xl font-bold text-[var(--st-danger)]">Error loading households</h1>
           <p className="mt-2 text-[var(--st-muted)]">{error.message}</p>
         </div>
       </div>
@@ -158,7 +157,7 @@ function HouseholdsPage() {
           </Button>
           <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
             <DialogTrigger asChild>
-              <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+              <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
                 + New Household
               </Button>
           </DialogTrigger>
@@ -197,7 +196,7 @@ function HouseholdsPage() {
               <Button
                 onClick={handleCreate}
                 disabled={createMutation.isPending}
-                className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+                className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
               >
                 {createMutation.isPending ? 'Creating...' : 'Create Household'}
               </Button>
@@ -206,6 +205,8 @@ function HouseholdsPage() {
         </Dialog>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -338,7 +339,7 @@ function HouseholdsPage() {
                             size="sm"
                             onClick={() => handleDelete(household.id, household.name)}
                             disabled={deleteMutation.isPending}
-                            className="text-[var(--st-color-danger)] hover:text-[var(--st-color-danger)] hover:bg-[var(--st-color-danger)]/10"
+                            className="text-[var(--st-danger)] hover:text-[var(--st-danger)] hover:bg-[var(--st-danger)]/10"
                           >
                             Delete
                           </Button>

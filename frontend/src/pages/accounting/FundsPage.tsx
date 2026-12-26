@@ -22,10 +22,11 @@ import {
 import { Fund } from '../../lib/api'
 import { FormError } from '../../components/ui/form-error'
 import { failureMessage } from '../../lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 export default function FundsPage() {
   const [saveError, setSaveError] = useState('')
-  const [deleteError, setDeleteError] = useState('')
+  const { deleteError, runDelete } = useDeleteAction()
   const { data, isLoading, error } = useFunds()
   const createMutation = useCreateFund()
   const updateMutation = useUpdateFund()
@@ -81,18 +82,12 @@ export default function FundsPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this fund?')) {
-      setDeleteError('')
-      try {
-        await deleteMutation.mutateAsync(id)
-      } catch (error) {
-        console.error('Failed to delete fund:', error)
-        setDeleteError(failureMessage(error, 'Could not delete the fund. Try again.'))
-      }
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the fund. Try again.')
     }
   }
 
   if (error) {
-    return <div className="p-4 text-[var(--st-color-danger)]">Error loading funds</div>
+    return <div className="p-4 text-[var(--st-danger)]">Error loading funds</div>
   }
 
   return (
@@ -101,7 +96,7 @@ export default function FundsPage() {
         <h1 className="text-2xl font-bold text-[var(--st-fg)]">Funds</h1>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button onClick={handleOpenCreate} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Add Fund</Button>
+            <Button onClick={handleOpenCreate} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Add Fund</Button>
           </DialogTrigger>
           <DialogContent className="bg-[var(--st-surface)] border-[var(--st-border)]">
             <DialogHeader>
@@ -141,7 +136,7 @@ export default function FundsPage() {
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-[var(--st-border)] text-[var(--st-fg)]">
                   Cancel
                 </Button>
-                <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+                <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
                   {editingFund ? 'Update' : 'Create'}
                 </Button>
               </div>

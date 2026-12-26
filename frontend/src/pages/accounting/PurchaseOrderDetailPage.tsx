@@ -18,6 +18,8 @@ import {
 } from '../../components/ui/table'
 import { PurchaseOrderStatus } from '../../lib/api'
 import { generatePurchaseOrderPDF } from '../../lib/pdf'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -44,6 +46,7 @@ export default function PurchaseOrderDetailPage() {
   const { data: po, isLoading, error } = usePurchaseOrder(id || '')
   const updateMutation = useUpdatePurchaseOrder()
   const deleteMutation = useDeletePurchaseOrder()
+  const { deleteError, runDelete } = useDeleteAction()
 
   const handleStatusChange = async (newStatus: PurchaseOrderStatus) => {
     if (po) {
@@ -53,8 +56,8 @@ export default function PurchaseOrderDetailPage() {
 
   const handleDelete = async () => {
     if (confirm('Are you sure you want to delete this purchase order?')) {
-      await deleteMutation.mutateAsync(id!)
-      navigate('/purchase-orders')
+      const isDeleted = await runDelete(() => deleteMutation.mutateAsync(id!), 'Could not delete the purchase order. Try again.')
+      if (isDeleted) navigate('/purchase-orders')
     }
   }
 
@@ -97,6 +100,8 @@ export default function PurchaseOrderDetailPage() {
           </Button>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       <div className="grid grid-cols-2 gap-6 mb-6">
         <div className="border rounded-lg p-4">

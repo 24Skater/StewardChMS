@@ -20,6 +20,8 @@ import {
 } from '../../components/ui/dialog'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
 import { Product, CreateProductData } from '../../lib/api'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -41,6 +43,7 @@ export default function ProductsPage() {
   const createMutation = useCreateProduct()
   const updateMutation = useUpdateProduct()
   const deleteMutation = useDeleteProduct()
+  const { deleteError, runDelete } = useDeleteAction()
 
   const openDialog = (product?: Product) => {
     if (product) {
@@ -84,7 +87,7 @@ export default function ProductsPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to deactivate this product?')) {
-      await deleteMutation.mutateAsync(id)
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not deactivate the product. Try again.')
     }
   }
 
@@ -102,11 +105,13 @@ export default function ProductsPage() {
             />
             Show inactive
           </label>
-          <Button onClick={() => openDialog()} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+          <Button onClick={() => openDialog()} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
             <Plus className="h-4 w-4 mr-2" /> Add Product
           </Button>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       {isLoading && <div className="text-center py-8 text-[var(--st-muted)]">Loading...</div>}
 
@@ -136,10 +141,10 @@ export default function ProductsPage() {
                     <TableCell className="font-medium text-[var(--st-fg)]">{product.name}</TableCell>
                     <TableCell className="text-[var(--st-muted)]">{product.sku || '-'}</TableCell>
                     <TableCell className="max-w-xs truncate text-[var(--st-muted)]">{product.description || '-'}</TableCell>
-                    <TableCell className="text-right text-[var(--st-color-success)] font-medium">{formatCents(product.priceCents)}</TableCell>
+                    <TableCell className="text-right text-[var(--st-success)] font-medium">{formatCents(product.priceCents)}</TableCell>
                     <TableCell>
                       <span className={`px-2 py-1 rounded text-xs ${
-                        product.isActive ? 'bg-[var(--st-color-success)]/20 text-[var(--st-color-success)]' : 'bg-[var(--st-muted)]/20 text-[var(--st-muted)]'
+                        product.isActive ? 'bg-[var(--st-success)]/20 text-[var(--st-success)]' : 'bg-[var(--st-muted)]/20 text-[var(--st-muted)]'
                       }`}>
                         {product.isActive ? 'Active' : 'Inactive'}
                       </span>
@@ -151,7 +156,7 @@ export default function ProductsPage() {
                         </Button>
                         {product.isActive && (
                           <Button variant="ghost" size="sm" onClick={() => handleDelete(product.id)}>
-                            <Trash2 className="h-4 w-4 text-[var(--st-color-danger)]" />
+                            <Trash2 className="h-4 w-4 text-[var(--st-danger)]" />
                           </Button>
                         )}
                       </div>
@@ -230,7 +235,7 @@ export default function ProductsPage() {
               <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-[var(--st-border)] text-[var(--st-fg)]">
                 Cancel
               </Button>
-              <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)]">
+              <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)]">
                 {editingProduct ? 'Update' : 'Create'}
               </Button>
             </DialogFooter>

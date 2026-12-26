@@ -41,7 +41,7 @@ export default function MessagesPage() {
   if (error) {
     return (
       <div className="container mx-auto py-8">
-        <div className="text-[var(--st-color-danger)]">Error loading messages</div>
+        <div className="text-[var(--st-danger)]">Error loading messages</div>
       </div>
     )
   }
@@ -55,7 +55,7 @@ export default function MessagesPage() {
             <Button variant="outline" className="border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]">Manage Templates</Button>
           </Link>
           <Link to="/communications/new">
-            <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Compose Message</Button>
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Compose Message</Button>
           </Link>
         </div>
       </div>

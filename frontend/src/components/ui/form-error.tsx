@@ -4,7 +4,7 @@ export function FormError({ message }: { message: string }) {
   return (
     <p
       role="alert"
-      className="rounded-lg border border-[var(--st-danger)]/50 bg-[var(--st-danger)]/10 p-3 text-sm text-[var(--st-danger)]"
+      className="rounded-lg border border-[var(--st-danger)]/50 bg-[var(--st-surface)] p-3 text-sm text-[var(--st-danger)]"
     >
       {message}
     </p>

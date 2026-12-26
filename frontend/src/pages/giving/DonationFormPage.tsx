@@ -154,7 +154,7 @@ export default function DonationFormPage() {
             className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
           />
           {errors.amount && (
-            <p className="text-[var(--st-color-danger)] text-sm mt-1">{errors.amount.message}</p>
+            <p className="text-[var(--st-danger)] text-sm mt-1">{errors.amount.message}</p>
           )}
         </div>
 
@@ -203,7 +203,7 @@ export default function DonationFormPage() {
           <Label className="text-[var(--st-fg)]">Date Received *</Label>
           <Input type="date" {...register('receivedAt')} className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]" />
           {errors.receivedAt && (
-            <p className="text-[var(--st-color-danger)] text-sm mt-1">{errors.receivedAt.message}</p>
+            <p className="text-[var(--st-danger)] text-sm mt-1">{errors.receivedAt.message}</p>
           )}
         </div>
 
@@ -215,7 +215,7 @@ export default function DonationFormPage() {
         <FormError message={saveError} />
 
         <div className="flex gap-4">
-          <Button type="submit" disabled={isSubmitting} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+          <Button type="submit" disabled={isSubmitting} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
             {isSubmitting ? 'Saving...' : isEditing ? 'Update Donation' : 'Add Donation'}
           </Button>
           <Button type="button" variant="outline" onClick={() => navigate('/giving')} className="border-[var(--st-border)] text-[var(--st-fg)]">

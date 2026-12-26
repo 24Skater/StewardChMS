@@ -165,7 +165,7 @@ function ResetPasswordPage() {
                 <Button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full bg-[var(--st-primary)] py-2.5 font-medium text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)] disabled:opacity-50"
+                  className="w-full bg-[var(--st-primary)] py-2.5 font-medium text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)] disabled:opacity-50"
                 >
                   {isSubmitting ? 'Updating password...' : 'Set new password'}
                 </Button>

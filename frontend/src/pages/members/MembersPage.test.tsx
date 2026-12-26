@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import MembersPage from './MembersPage'
+
+const deleteMember = vi.hoisted(() => vi.fn())
 
 // Mock the useMembers hook
 vi.mock('@/hooks/useMembers', () => ({
@@ -39,7 +41,8 @@ vi.mock('@/hooks/useMembers', () => ({
     error: null,
   })),
   useDeleteMember: vi.fn(() => ({
-    mutate: vi.fn(),
+    mutate: deleteMember,
+    mutateAsync: deleteMember,
   })),
 }))
 
@@ -104,5 +107,16 @@ describe('MembersPage', () => {
     
     expect(screen.getByPlaceholderText('Search by name or email...')).toBeInTheDocument()
   })
-})
 
+  it('says why nothing happened when a member cannot be deleted, and keeps the row', async () => {
+    deleteMember.mockRejectedValue(new Error('network down'))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderWithProviders(<MembersPage />)
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0])
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete the member. Try again.')
+    expect(screen.getByText('John Doe')).toBeInTheDocument()
+  })
+})

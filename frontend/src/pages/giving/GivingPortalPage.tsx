@@ -72,7 +72,7 @@ function PaymentForm({
       <PaymentElement />
       <Button
         type="submit"
-        className="w-full h-12 text-lg bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+        className="w-full h-12 text-lg bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
         disabled={!stripe || isProcessing}
       >
         {isProcessing ? 'Processing...' : 'Complete Donation'}
@@ -179,7 +179,7 @@ export default function GivingPortalPage() {
 
   if (loadingConfig) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[var(--st-color-success)] via-[var(--st-primary)] to-[var(--st-primary-hover)] flex items-center justify-center">
+      <div className="min-h-screen bg-gradient-to-br from-[var(--st-success)] via-[var(--st-primary)] to-[var(--st-primary)] flex items-center justify-center">
         <Card className="w-full max-w-md border-[var(--st-border)] bg-[var(--st-surface)]">
           <CardContent className="py-12 text-center">
             <div className="animate-pulse text-xl text-[var(--st-fg)]">Loading...</div>
@@ -191,7 +191,7 @@ export default function GivingPortalPage() {
 
   if (!config?.givingEnabled || !config.stripePublicKey) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[var(--st-color-success)] via-[var(--st-primary)] to-[var(--st-primary-hover)] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-br from-[var(--st-success)] via-[var(--st-primary)] to-[var(--st-primary)] flex items-center justify-center p-4">
         <Card className="w-full max-w-md border-[var(--st-border)] bg-[var(--st-surface)]">
           <CardHeader className="text-center">
             <CardTitle className="text-2xl text-[var(--st-fg)]">Online Giving</CardTitle>
@@ -205,7 +205,7 @@ export default function GivingPortalPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[var(--st-color-success)] via-[var(--st-primary)] to-[var(--st-primary-hover)] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-[var(--st-success)] via-[var(--st-primary)] to-[var(--st-primary)] flex items-center justify-center p-4">
       <Card className="w-full max-w-lg shadow-2xl border-[var(--st-border)] bg-[var(--st-surface)]">
         <CardHeader className="text-center border-b border-[var(--st-border)] pb-6">
           <CardTitle className="text-2xl text-[var(--st-fg)]">{config.churchName}</CardTitle>
@@ -213,7 +213,7 @@ export default function GivingPortalPage() {
         </CardHeader>
         <CardContent className="pt-6">
           {error && (
-            <div className="mb-6 p-4 bg-[var(--st-color-danger)]/10 text-[var(--st-color-danger)] rounded-lg border border-[var(--st-color-danger)]/30">
+            <div className="mb-6 p-4 bg-[var(--st-danger)]/10 text-[var(--st-danger)] rounded-lg border border-[var(--st-danger)]/30">
               {error}
             </div>
           )}
@@ -228,7 +228,7 @@ export default function GivingPortalPage() {
                     <Button
                       key={cents}
                       variant={amount === cents * 100 ? 'default' : 'outline'}
-                      className={`h-14 text-lg ${amount === cents * 100 ? 'bg-[var(--st-primary)] text-[var(--st-fg-on-primary)]' : 'border-[var(--st-border)] text-[var(--st-fg)]'}`}
+                      className={`h-14 text-lg ${amount === cents * 100 ? 'bg-[var(--st-primary)] text-[var(--st-primaryFg)]' : 'border-[var(--st-border)] text-[var(--st-fg)]'}`}
                       onClick={() => handleAmountSelect(cents * 100)}
                     >
                       ${cents}
@@ -285,7 +285,7 @@ export default function GivingPortalPage() {
               )}
 
               <Button
-                className="w-full h-12 text-lg bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+                className="w-full h-12 text-lg bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                 onClick={handleContinueToDetails}
                 disabled={amount < 100}
               >
@@ -350,7 +350,7 @@ export default function GivingPortalPage() {
                   Back
                 </Button>
                 <Button
-                  className="flex-1 bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+                  className="flex-1 bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
                   onClick={handleContinueToPayment}
                   disabled={createPaymentIntent.isPending}
                 >
@@ -397,7 +397,7 @@ export default function GivingPortalPage() {
           {step === 'success' && (
             <div className="text-center space-y-6 py-8">
               <div>
-                <h2 className="text-2xl font-bold text-[var(--st-color-success)]">Thank You!</h2>
+                <h2 className="text-2xl font-bold text-[var(--st-success)]">Thank You!</h2>
                 <p className="text-[var(--st-muted)] mt-2">
                   Your donation of {formatCurrency(amount)} has been received.
                 </p>

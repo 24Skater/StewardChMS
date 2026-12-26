@@ -23,6 +23,7 @@ import { getDonations } from '@/lib/api'
 import { downloadCSV, generateExportFilename, formatCentsToDollars, formatDate as formatDateExport } from '@/lib/csv'
 import { FormError } from '@/components/ui/form-error'
 import { failureMessage } from '@/lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -49,6 +50,7 @@ export default function DonationsPage() {
   })
 
   const deleteMutation = useDeleteDonation()
+  const { deleteError, runDelete } = useDeleteAction()
   const [isExporting, setIsExporting] = useState(false)
 
   const handleExport = async () => {
@@ -96,7 +98,7 @@ export default function DonationsPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this donation?')) {
-      await deleteMutation.mutateAsync(id)
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the donation. Try again.')
     }
   }
 
@@ -104,7 +106,7 @@ export default function DonationsPage() {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-bold text-[var(--st-fg)]">Donations</h1>
-        <div className="p-6 rounded-lg border border-[var(--st-color-danger)]/30 bg-[var(--st-color-danger)]/10 text-[var(--st-color-danger)]">
+        <div className="p-6 rounded-lg border border-[var(--st-danger)]/30 bg-[var(--st-danger)]/10 text-[var(--st-danger)]">
           <p className="font-medium">Error loading donations</p>
           <p className="text-sm mt-1 opacity-80">Please try refreshing the page or logging out and back in.</p>
         </div>
@@ -126,7 +128,7 @@ export default function DonationsPage() {
             {isExporting ? 'Exporting...' : 'Export CSV'}
           </Button>
           <Link to="/giving/new">
-            <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
               Add Donation
             </Button>
           </Link>
@@ -134,6 +136,7 @@ export default function DonationsPage() {
       </div>
 
       <FormError message={exportError} />
+      <FormError message={deleteError} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-[var(--st-surfaceMuted)] rounded-lg border border-[var(--st-border)]">
@@ -211,7 +214,7 @@ export default function DonationsPage() {
                         ? `${donation.member.firstName} ${donation.member.lastName}`
                         : donation.guestName || 'Anonymous'}
                     </TableCell>
-                    <TableCell className="font-semibold text-[var(--st-color-success)]">
+                    <TableCell className="font-semibold text-[var(--st-success)]">
                       {formatCents(donation.amountCents)}
                     </TableCell>
                     <TableCell className="capitalize text-[var(--st-muted)]">{donation.method}</TableCell>

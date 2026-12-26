@@ -22,6 +22,7 @@ import { PledgeStatus, getPledges } from '../../lib/api'
 import { downloadCSV, generateExportFilename, formatCentsToDollars, formatDate as formatDateExport } from '@/lib/csv'
 import { FormError } from '@/components/ui/form-error'
 import { failureMessage } from '@/lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -32,7 +33,7 @@ function formatDate(dateStr: string | null): string {
 }
 
 const statusColors: Record<PledgeStatus, string> = {
-  active: 'bg-[var(--st-color-success)]/20 text-[var(--st-color-success)]',
+  active: 'bg-[var(--st-success)]/20 text-[var(--st-success)]',
   completed: 'bg-[var(--st-primary)]/20 text-[var(--st-primary)]',
   canceled: 'bg-[var(--st-border)] text-[var(--st-muted)]',
 }
@@ -52,6 +53,7 @@ export default function PledgesPage() {
   })
 
   const deleteMutation = useDeletePledge()
+  const { deleteError, runDelete } = useDeleteAction()
   const [isExporting, setIsExporting] = useState(false)
 
   const handleExport = async () => {
@@ -99,12 +101,12 @@ export default function PledgesPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this pledge?')) {
-      await deleteMutation.mutateAsync(id)
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the pledge. Try again.')
     }
   }
 
   if (error) {
-    return <div className="p-4 text-[var(--st-color-danger)]">Error loading pledges</div>
+    return <div className="p-4 text-[var(--st-danger)]">Error loading pledges</div>
   }
 
   return (
@@ -121,12 +123,13 @@ export default function PledgesPage() {
             {isExporting ? 'Exporting...' : 'Export CSV'}
           </Button>
           <Link to="/pledges/new">
-            <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">Add Pledge</Button>
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">Add Pledge</Button>
           </Link>
         </div>
       </div>
 
       <FormError message={exportError} />
+      <FormError message={deleteError} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-[var(--st-surface)] rounded-lg border border-[var(--st-border)]">
@@ -199,7 +202,7 @@ export default function PledgesPage() {
                         ? `${pledge.member.firstName} ${pledge.member.lastName}`
                         : '-'}
                     </TableCell>
-                    <TableCell className="font-semibold text-[var(--st-color-success)]">
+                    <TableCell className="font-semibold text-[var(--st-success)]">
                       {formatCents(pledge.amountCents)}
                     </TableCell>
                     <TableCell className="text-[var(--st-muted)]">{pledge.fund?.name || 'Undesignated'}</TableCell>

@@ -23,6 +23,8 @@ import {
   useUpdateGroup,
   useDeleteGroup,
 } from '@/hooks/useGroups'
+import { FormError } from '@/components/ui/form-error'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 // Schemas
 const ministrySchema = z.object({
@@ -66,6 +68,7 @@ function GroupsPage() {
   const createMinistryMutation = useCreateMinistry()
   const updateMinistryMutation = useUpdateMinistry()
   const deleteMinistryMutation = useDeleteMinistry()
+  const { deleteError, runDelete } = useDeleteAction()
   const createGroupMutation = useCreateGroup()
   const updateGroupMutation = useUpdateGroup()
   const deleteGroupMutation = useDeleteGroup()
@@ -125,11 +128,7 @@ function GroupsPage() {
 
   const handleDeleteMinistry = async (id: string) => {
     if (confirm('Are you sure you want to delete this ministry?')) {
-      try {
-        await deleteMinistryMutation.mutateAsync(id)
-      } catch {
-        // Error handled by mutation
-      }
+      await runDelete(() => deleteMinistryMutation.mutateAsync(id), 'Could not delete the ministry. Try again.')
     }
   }
 
@@ -171,11 +170,7 @@ function GroupsPage() {
 
   const handleDeleteGroup = async (id: string) => {
     if (confirm('Are you sure you want to delete this group?')) {
-      try {
-        await deleteGroupMutation.mutateAsync(id)
-      } catch {
-        // Error handled by mutation
-      }
+      await runDelete(() => deleteGroupMutation.mutateAsync(id), 'Could not delete the group. Try again.')
     }
   }
 
@@ -186,6 +181,8 @@ function GroupsPage() {
         <h1 className="text-2xl font-bold text-[var(--st-fg)]">Groups & Ministries</h1>
         <p className="text-sm text-[var(--st-muted)]">Manage your church's ministries and small groups</p>
       </div>
+
+      <FormError message={deleteError} />
 
       {/* Tab Buttons */}
       <div className="flex gap-2">
@@ -223,7 +220,7 @@ function GroupsPage() {
               }
             }}>
               <DialogTrigger asChild>
-                <Button className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]">
+                <Button className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]">
                   + Add Ministry
                 </Button>
               </DialogTrigger>
@@ -283,7 +280,7 @@ function GroupsPage() {
                     <Button
                       type="submit"
                       disabled={createMinistryMutation.isPending || updateMinistryMutation.isPending}
-                      className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]"
+                      className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]"
                     >
                       {editingMinistry ? 'Update' : 'Create'}
                     </Button>
@@ -379,7 +376,7 @@ function GroupsPage() {
                 }
               }}>
                 <DialogTrigger asChild>
-                  <Button className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]">
+                  <Button className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]">
                     + Add Group
                   </Button>
                 </DialogTrigger>
@@ -492,7 +489,7 @@ function GroupsPage() {
                       <Button
                         type="submit"
                         disabled={createGroupMutation.isPending || updateGroupMutation.isPending}
-                        className="bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-[var(--st-primaryFg)]"
+                        className="bg-[var(--st-primary)] hover:bg-[var(--st-primary)] text-[var(--st-primaryFg)]"
                       >
                         {editingGroup ? 'Update' : 'Create'}
                       </Button>

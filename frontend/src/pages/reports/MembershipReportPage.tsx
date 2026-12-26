@@ -49,7 +49,7 @@ export default function MembershipReportPage() {
       <h1 className="text-2xl font-bold text-[var(--st-fg)]">Membership Summary</h1>
 
       {/* Date Range Filter */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-[var(--st-surface-muted)] rounded-lg border border-[var(--st-border)]">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-[var(--st-surfaceMuted)] rounded-lg border border-[var(--st-border)]">
         <div>
           <Label className="text-[var(--st-muted)]">From Date</Label>
           <Input
@@ -82,14 +82,14 @@ export default function MembershipReportPage() {
           </Button>
         </div>
         <div className="flex items-end">
-          <Button onClick={handleExportCSV} disabled={!data} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+          <Button onClick={handleExportCSV} disabled={!data} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
             <Download className="h-4 w-4 mr-2" /> Export CSV
           </Button>
         </div>
       </div>
 
       {isLoading && <div className="text-center py-8 text-[var(--st-muted)]">Loading...</div>}
-      {error && <div className="text-center py-8 text-[var(--st-color-danger)]">Error loading report</div>}
+      {error && <div className="text-center py-8 text-[var(--st-danger)]">Error loading report</div>}
 
       {data && (
         <div className="space-y-6">
@@ -97,7 +97,7 @@ export default function MembershipReportPage() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="p-4 bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg">
               <div className="text-sm text-[var(--st-muted)]">Active</div>
-              <div className="text-3xl font-bold text-[var(--st-color-success)]">{data.byStatus.active}</div>
+              <div className="text-3xl font-bold text-[var(--st-success)]">{data.byStatus.active}</div>
             </div>
             <div className="p-4 bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg">
               <div className="text-sm text-[var(--st-muted)]">Inactive</div>
@@ -116,7 +116,7 @@ export default function MembershipReportPage() {
           {/* New Members */}
           <div className="p-4 bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg">
             <h3 className="font-semibold text-[var(--st-fg)] mb-2">New Members in Period</h3>
-            <div className="text-2xl font-bold text-[var(--st-color-success)]">{data.newMembersInPeriod}</div>
+            <div className="text-2xl font-bold text-[var(--st-success)]">{data.newMembersInPeriod}</div>
             <div className="text-sm text-[var(--st-muted)]">
               {dateFrom} to {dateTo}
             </div>
@@ -128,11 +128,11 @@ export default function MembershipReportPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <div className="text-sm text-[var(--st-muted)]">Missing Email</div>
-                <div className="text-xl font-semibold text-[var(--st-color-warning)]">{data.missingFields.email}</div>
+                <div className="text-xl font-semibold text-[var(--st-warning)]">{data.missingFields.email}</div>
               </div>
               <div>
                 <div className="text-sm text-[var(--st-muted)]">Missing Phone</div>
-                <div className="text-xl font-semibold text-[var(--st-color-warning)]">{data.missingFields.phone}</div>
+                <div className="text-xl font-semibold text-[var(--st-warning)]">{data.missingFields.phone}</div>
               </div>
             </div>
           </div>

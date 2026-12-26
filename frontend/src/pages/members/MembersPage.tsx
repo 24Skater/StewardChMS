@@ -29,6 +29,7 @@ import { MemberStatus, getMembers, Member } from '@/lib/api'
 import { downloadCSV, generateExportFilename, formatDate } from '@/lib/csv'
 import { FormError } from '@/components/ui/form-error'
 import { failureMessage } from '@/lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function MembersPage() {
   const [exportError, setExportError] = useState('')
@@ -41,6 +42,7 @@ function MembersPage() {
 
   const { data, isLoading, error } = useMembers({ search, status, page, limit: 20 })
   const deleteMutation = useDeleteMember()
+  const { deleteError, runDelete } = useDeleteAction()
   const [isExporting, setIsExporting] = useState(false)
 
   const handleSearch = (e: React.FormEvent) => {
@@ -74,7 +76,7 @@ function MembersPage() {
 
   const handleDelete = async (id: string, name: string) => {
     if (window.confirm(`Are you sure you want to delete ${name}?`)) {
-      deleteMutation.mutate(id)
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the member. Try again.')
     }
   }
 
@@ -191,12 +193,14 @@ function MembersPage() {
             </Button>
           </Link>
           <Link to="/members/new">
-            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]">
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
               Add Member
             </Button>
           </Link>
         </div>
       </div>
+
+      <FormError message={deleteError} />
 
       <FormError message={exportError} />
 
@@ -209,7 +213,7 @@ function MembersPage() {
             onChange={(e) => setSearchInput(e.target.value)}
             className="max-w-md border-[var(--st-border)] bg-[var(--st-surface)] text-[var(--st-fg)] placeholder-[var(--st-muted)]"
           />
-          <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary-hover)]">
+          <Button type="submit" className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
             Search
           </Button>
         </form>

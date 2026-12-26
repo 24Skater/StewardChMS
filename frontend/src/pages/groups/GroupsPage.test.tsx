@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import GroupsPage from './GroupsPage'
+import { ApiClientError } from '@/lib/api'
 
 const updateGroup = vi.fn()
+const deleteMinistry = vi.fn()
 
 const group = (id: string, name: string, capacity: number | null) => ({
   id,
@@ -24,7 +26,7 @@ vi.mock('@/hooks/useMinistries', () => ({
   useMinistries: () => ({ data: [{ id: 'm1', name: 'Worship' }], isLoading: false }),
   useCreateMinistry: () => mutation(),
   useUpdateMinistry: () => mutation(),
-  useDeleteMinistry: () => mutation(),
+  useDeleteMinistry: () => mutation(deleteMinistry),
 }))
 
 vi.mock('@/hooks/useGroups', () => ({
@@ -73,5 +75,19 @@ describe('GroupsPage capacity', () => {
 
     await waitFor(() => expect(updateGroup).toHaveBeenCalled())
     expect(updateGroup.mock.calls[0][0]).toMatchObject({ id: 'capped', capacity: null })
+  })
+})
+
+describe('GroupsPage delete', () => {
+  it('shows why the server refused to delete a ministry that still has groups', async () => {
+    deleteMinistry.mockRejectedValue(new ApiClientError(400, { error: 'Move or delete its groups first.' }))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<GroupsPage />)
+
+    fireEvent.click(within(screen.getByRole('row', { name: /Worship/ })).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Move or delete its groups first.')
+    expect(screen.getByRole('row', { name: /Worship/ })).toBeInTheDocument()
   })
 })

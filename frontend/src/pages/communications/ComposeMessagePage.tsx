@@ -128,7 +128,7 @@ export default function ComposeMessagePage() {
               type="button"
               variant={channel === 'email' ? 'default' : 'outline'}
               onClick={() => setValue('channel', 'email')}
-              className={channel === 'email' ? 'bg-[var(--st-primary)] text-[var(--st-fg-on-primary)]' : 'border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]'}
+              className={channel === 'email' ? 'bg-[var(--st-primary)] text-[var(--st-primaryFg)]' : 'border-[var(--st-border)] text-[var(--st-fg)] hover:bg-[var(--st-surface-hover)]'}
             >
               Email
             </Button>
@@ -177,7 +177,7 @@ export default function ComposeMessagePage() {
               className="bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
             />
             {errors.subject && (
-              <p className="text-sm text-[var(--st-color-danger)]">{errors.subject.message}</p>
+              <p className="text-sm text-[var(--st-danger)]">{errors.subject.message}</p>
             )}
           </div>
         )}
@@ -193,7 +193,7 @@ export default function ComposeMessagePage() {
             className="bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
           />
           {errors.body && (
-            <p className="text-sm text-[var(--st-color-danger)]">{errors.body.message}</p>
+            <p className="text-sm text-[var(--st-danger)]">{errors.body.message}</p>
           )}
           <p className="text-sm text-[var(--st-muted)]">
             Available variables: {'{{firstName}}'}, {'{{lastName}}'}, {'{{email}}'}
@@ -295,7 +295,7 @@ export default function ComposeMessagePage() {
           <Button 
             type="submit" 
             disabled={isSubmitting || sendMutation.isPending}
-            className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]"
+            className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]"
           >
             {sendMutation.isPending ? 'Sending...' : 'Send Message'}
           </Button>
@@ -310,7 +310,7 @@ export default function ComposeMessagePage() {
         </div>
 
         {errorMessage && (
-          <div className="text-[var(--st-color-danger)] bg-[var(--st-color-danger)]/10 p-3 rounded border border-[var(--st-color-danger)]/30">
+          <div className="text-[var(--st-danger)] bg-[var(--st-danger)]/10 p-3 rounded border border-[var(--st-danger)]/30">
             {errorMessage}
           </div>
         )}

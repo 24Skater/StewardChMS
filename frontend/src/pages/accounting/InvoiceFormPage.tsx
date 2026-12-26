@@ -104,7 +104,7 @@ export default function InvoiceFormPage() {
       <h1 className="text-2xl font-bold text-[var(--st-fg)]">Create Invoice</h1>
 
       <form onSubmit={handleSubmit} className="space-y-6 rounded-xl border border-[var(--st-border)] bg-[var(--st-surface)]/50 p-6">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <Label className="text-[var(--st-fg)]">Vendor</Label>
             <Select value={vendorId} onValueChange={setVendorId}>
@@ -132,7 +132,7 @@ export default function InvoiceFormPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
             <Label className="text-[var(--st-fg)]">Issue Date *</Label>
             <Input
@@ -173,8 +173,8 @@ export default function InvoiceFormPage() {
           <h2 className="text-lg font-semibold mb-4 text-[var(--st-fg)]">Line Items</h2>
           
           {/* Add Item Form */}
-          <div className="grid grid-cols-4 gap-2 mb-4">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 gap-2 mb-4 sm:grid-cols-4">
+            <div className="sm:col-span-2">
               <Input
                 placeholder="Description"
                 value={newDescription}
@@ -203,7 +203,7 @@ export default function InvoiceFormPage() {
                 onChange={(e) => setNewUnitPrice(parseFloat(e.target.value) || 0)}
                 className="bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
               />
-              <Button type="button" onClick={addItem} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+              <Button type="button" onClick={addItem} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
                 Add
               </Button>
             </div>
@@ -280,7 +280,7 @@ export default function InvoiceFormPage() {
         <FormError message={saveError} />
 
         <div className="flex gap-4">
-          <Button type="submit" disabled={createMutation.isPending} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+          <Button type="submit" disabled={createMutation.isPending} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
             {createMutation.isPending ? 'Creating...' : 'Create Invoice'}
           </Button>
           <Button type="button" variant="outline" onClick={() => navigate('/invoices')} className="border-[var(--st-border)] text-[var(--st-fg)]">

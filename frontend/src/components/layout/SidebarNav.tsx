@@ -95,7 +95,7 @@ export function SidebarNav({ expanded, onNavigate }: SidebarNavProps) {
             style={{ width: 'auto' }}
           />
           {expanded && (
-            <span className="text-lg font-semibold text-[var(--st-sidebar-fg)] whitespace-nowrap tracking-wide">
+            <span className="text-base font-semibold text-[var(--st-sidebar-fg)] whitespace-nowrap tracking-wide">
               Steward <span className="text-[var(--st-sidebar-muted)]">·</span> Congregation
             </span>
           )}
@@ -154,7 +154,7 @@ export function MobileMenu() {
         <Drawer.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Drawer.Content
           aria-describedby={undefined}
-          className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[90vw] flex-col bg-[var(--st-sidebar-bg,var(--st-bg))]"
+          className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[90vw] flex-col bg-[var(--st-sidebar-bg)]"
         >
           <Drawer.Title className="sr-only">Menu</Drawer.Title>
           <Drawer.Close className="self-end px-4 pt-2 text-sm text-[var(--st-sidebar-muted)] hover:text-[var(--st-sidebar-fg)]">

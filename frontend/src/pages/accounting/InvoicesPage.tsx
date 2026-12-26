@@ -22,6 +22,7 @@ import { InvoiceStatus, getInvoices } from '../../lib/api'
 import { downloadCSV, generateExportFilename, formatCentsToDollars, formatDate as formatDateExport } from '@/lib/csv'
 import { FormError } from '@/components/ui/form-error'
 import { failureMessage } from '@/lib/failure-message'
+import { useDeleteAction } from '@/hooks/useDeleteAction'
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
@@ -34,8 +35,8 @@ function formatDate(dateStr: string): string {
 const statusColors: Record<InvoiceStatus, string> = {
   draft: 'bg-[var(--st-border)] text-[var(--st-muted)]',
   sent: 'bg-[var(--st-primary)]/20 text-[var(--st-primary)]',
-  paid: 'bg-[var(--st-color-success)]/20 text-[var(--st-color-success)]',
-  void: 'bg-[var(--st-color-danger)]/20 text-[var(--st-color-danger)]',
+  paid: 'bg-[var(--st-success)]/20 text-[var(--st-success)]',
+  void: 'bg-[var(--st-danger)]/20 text-[var(--st-danger)]',
 }
 
 export default function InvoicesPage() {
@@ -53,6 +54,7 @@ export default function InvoicesPage() {
   })
 
   const deleteMutation = useDeleteInvoice()
+  const { deleteError, runDelete } = useDeleteAction()
   const [isExporting, setIsExporting] = useState(false)
 
   const handleExport = async () => {
@@ -98,12 +100,12 @@ export default function InvoicesPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this invoice?')) {
-      await deleteMutation.mutateAsync(id)
+      await runDelete(() => deleteMutation.mutateAsync(id), 'Could not delete the invoice. Try again.')
     }
   }
 
   if (error) {
-    return <div className="p-4 text-[var(--st-color-danger)]">Error loading invoices</div>
+    return <div className="p-4 text-[var(--st-danger)]">Error loading invoices</div>
   }
 
   return (
@@ -120,7 +122,7 @@ export default function InvoicesPage() {
             {isExporting ? 'Exporting...' : 'Export CSV'}
           </Button>
           <Link to="/invoices/new">
-            <Button className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+            <Button className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
               Create Invoice
             </Button>
           </Link>
@@ -128,6 +130,7 @@ export default function InvoicesPage() {
       </div>
 
       <FormError message={exportError} />
+      <FormError message={deleteError} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-[var(--st-surface)] border border-[var(--st-border)] rounded-lg">

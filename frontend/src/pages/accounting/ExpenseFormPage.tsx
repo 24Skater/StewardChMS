@@ -141,7 +141,7 @@ export default function ExpenseFormPage() {
             className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]"
           />
           {errors.amount && (
-            <p className="text-[var(--st-color-danger)] text-sm mt-1">{errors.amount.message}</p>
+            <p className="text-[var(--st-danger)] text-sm mt-1">{errors.amount.message}</p>
           )}
         </div>
 
@@ -169,7 +169,7 @@ export default function ExpenseFormPage() {
           <Label className="text-[var(--st-fg)]">Date *</Label>
           <Input type="date" {...register('expenseDate')} className="mt-1 bg-[var(--st-surface)] border-[var(--st-border)] text-[var(--st-fg)]" />
           {errors.expenseDate && (
-            <p className="text-[var(--st-color-danger)] text-sm mt-1">{errors.expenseDate.message}</p>
+            <p className="text-[var(--st-danger)] text-sm mt-1">{errors.expenseDate.message}</p>
           )}
         </div>
 
@@ -186,7 +186,7 @@ export default function ExpenseFormPage() {
         <FormError message={saveError} />
 
         <div className="flex gap-4">
-          <Button type="submit" disabled={isSubmitting} className="bg-[var(--st-primary)] text-[var(--st-fg-on-primary)] hover:bg-[var(--st-primary-hover)]">
+          <Button type="submit" disabled={isSubmitting} className="bg-[var(--st-primary)] text-[var(--st-primaryFg)] hover:bg-[var(--st-primary)]">
             {isSubmitting ? 'Saving...' : isEditing ? 'Update Expense' : 'Add Expense'}
           </Button>
           <Button type="button" variant="outline" onClick={() => navigate('/expenses')} className="border-[var(--st-border)] text-[var(--st-fg)]">
